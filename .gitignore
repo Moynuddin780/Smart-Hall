@@ -41,7 +41,7 @@ rtsp_url.txt
 .vscode/
 
 # not source: compiled binary, backups, presentation deck and its videos
-bin/
+/bin/
 *.tgz
-videos/
+/videos/
 *.pptx
