@@ -1,0 +1,5 @@
+{% with msgs = get_flashed_messages(with_categories=true) %}
+  {% for cat, msg in msgs %}
+  <div class="alert alert-{{ 'danger' if cat=='danger' else 'warning' if cat=='warning' else 'success' if cat=='success' else 'info' }} py-2" style="border-radius:10px;font-size:.88rem">{{ msg }}</div>
+  {% endfor %}
+{% endwith %}

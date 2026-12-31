@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Camera Wall{% endblock %}
+{% block page_title %}Camera wall{% endblock %}
+{% block page_sub %}Every camera of the hall on one screen — who is recognised, what the AI models see{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <div class="seg" id="hallTabs"></div>
+  <div class="seg" id="sizeTabs"><a href="#" data-s="3" class="on"><i class="fa fa-table-cells-large"></i></a><a href="#" data-s="4"><i class="fa fa-table-cells"></i></a></div>
+  <span class="small text-ink-3" id="sumLine"></span>
+  {% if can('camera_setup') %}<a class="btn btn-soft ms-auto" href="{{ url_for('camsetup.index') }}"><i class="fa fa-diagram-project me-1"></i>Camera setup</a>{% endif %}
+</div>
+<div class="row g-3" id="wall"></div>
+
+<div class="modal fade" id="bigModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content" style="border-radius:16px;overflow:hidden">
+    <div class="modal-header py-2"><h6 class="modal-title" id="bigTitle"></h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body p-0 bg-black"><img id="bigImg" alt="" style="width:100%;display:block"></div>
+    <div class="modal-footer py-2 justify-content-start small" id="bigInfo"></div>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; height: 100%; display: flex; flex-direction: column; }
+.tile .pic { position: relative; background: #111; aspect-ratio: 16 / 9; cursor: zoom-in; }
+.tile .pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.tile .badge-st { position: absolute; top: 8px; left: 8px; }
+.tile .badge-live { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.55); color: #fff; font-size: .68rem; border-radius: 20px; padding: 2px 8px; }
+.tile .body { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.tile .nm { font-weight: 700; font-family: var(--display); }
+.tile .row-s { font-size: .75rem; color: var(--ink-3); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tile .last { font-size: .76rem; border-top: 1px dashed var(--line); padding-top: 6px; }
+.tile .last div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cnt { display: inline-flex; gap: 4px; align-items: center; background: #fff1e6; color: #b45309; border-radius: 20px; padding: 1px 8px; font-weight: 700; font-size: .72rem; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const D = {{ data|tojson }};
+const $ = id => document.getElementById(id);
+const HALL_NAME = { male: 'Male Hall', female: 'Female Hall' };
+const PURPOSE = { gate_in: ['fa-arrow-right-to-bracket', 'Entry'], gate_out: ['fa-arrow-right-from-bracket', 'Exit'], dining: ['fa-utensils', 'Dining'], monitor: ['fa-location-dot', 'Monitor'] };
+const STATE = { live: ['b-ok', 'LIVE'], connecting: ['b-warn', 'Connecting'], loading: ['b-warn', 'Loading'], reconnecting: ['b-warn', 'Reconnecting'], error: ['b-bad', 'Error'], stopped: ['b-mute', 'Stopped'] };
+const HALLS = ['male', 'female'].filter(h => h in D.halls).concat(Object.keys(D.halls).filter(h => !['male', 'female'].includes(h)));
+let hall = HALLS[0], cols = 3, st = {}, big = null, bigModal = null;
+try { cols = +localStorage.getItem('wallCols') || 3; } catch (_) {}
+
+function tabs() {
+  $('hallTabs').innerHTML = HALLS.map(h => `<a href="#" data-h="${h}" class="${h === hall ? 'on' : ''}">${esc(HALL_NAME[h] || h)}</a>`).join('');
+  document.querySelectorAll('#hallTabs a').forEach(a => a.onclick = e => { e.preventDefault(); hall = a.dataset.h; build(); });
+  document.querySelectorAll('#sizeTabs a').forEach(a => { a.classList.toggle('on', +a.dataset.s === cols);
+    a.onclick = e => { e.preventDefault(); cols = +a.dataset.s; try { localStorage.setItem('wallCols', cols); } catch (_) {} build(); }; });
+}
+
+function build() {
+  tabs();
+  // cameras with a URL first (in their set order), cameras still waiting for a URL at the end
+  const cams = (D.halls[hall] || []).slice().sort((a, b) => (b.has_url ? 1 : 0) - (a.has_url ? 1 : 0));
+  if (!cams.length) { $('wall').innerHTML = `<div class="col-12"><div class="card-x"><div class="empty"><i class="fa fa-video"></i><div class="fw-semibold">No cameras in this hall</div></div></div></div>`; return; }
+  const cls = cols === 4 ? 'col-md-6 col-xl-3' : 'col-md-6 col-xl-4';
+  $('wall').innerHTML = cams.map(c => {
+    const [ic, pl] = PURPOSE[c.purpose] || PURPOSE.monitor;
+    return `<div class="${cls}"><div class="tile" id="t-${c.id}">
+      <div class="pic" onclick="openBig(${c.id})"><img id="img-${c.id}" alt="" src="/cameras/c/${c.id}/snap.jpg?t=${Date.now()}">
+        <span class="b b-mute badge-st" id="st-${c.id}">…</span><span class="badge-live" id="fps-${c.id}" hidden></span></div>
+      <div class="body">
+        <div class="d-flex align-items-center gap-2"><i class="fa ${ic} text-ink-3"></i><span class="nm text-truncate">${esc(c.label)}</span>
+          ${D.can_control ? `<div class="ms-auto d-flex gap-1"><button class="btn btn-sm btn-soft py-0" title="Start" onclick="ctl(${c.id},'start')"><i class="fa fa-play"></i></button>
+          <button class="btn btn-sm btn-soft py-0" title="Stop" onclick="ctl(${c.id},'stop')"><i class="fa fa-stop"></i></button></div>` : ''}</div>
+        <div class="row-s"><span><i class="fa fa-location-dot"></i> ${esc(c.location || '—')}</span><span>${pl}</span>
+          ${c.face_on ? '<span><i class="fa fa-face-smile"></i> faces</span>' : ''}
+          ${c.model_names.map(n => `<span class="b b-bad py-0"><i class="fa fa-brain"></i>${esc(n)}</span>`).join('')}</div>
+        <div class="row-s" id="counts-${c.id}"></div>
+        <div class="last" id="last-${c.id}"><span class="text-ink-3">No recognitions yet</span></div>
+      </div></div></div>`;
+  }).join('');
+  paint();
+}
+
+function paint() {
+  const cams = D.halls[hall] || [];
+  let live = 0;
+  cams.forEach(c => {
+    const s = st[c.id] || {}, [cls, txt] = STATE[s.state] || STATE.stopped;
+    if (s.state === 'live') live++;
+    const b = $('st-' + c.id); if (!b) return;
+    b.className = 'b badge-st ' + cls; b.textContent = txt; b.title = s.error || s.warning || '';
+    const f = $('fps-' + c.id); f.hidden = s.state !== 'live'; f.textContent = `${s.fps || 0} fps${s.face ? ` · ${s.faces || 0} faces` : ''}`;
+    const counts = [];
+    (s.models || []).forEach(m => {
+      Object.entries(m.counts || {}).forEach(([l, n]) => counts.push(`<span class="cnt" title="${esc(m.name)}"><i class="fa fa-brain"></i>${n} ${esc(l)}</span>`));
+      if (m.error) counts.push(`<span class="text-danger" title="${esc(m.error)}"><i class="fa fa-triangle-exclamation"></i> ${esc(m.name)}: ${esc(m.error).slice(0, 60)}</span>`);
+    });
+    $('counts-' + c.id).innerHTML = counts.join('');
+    const lines = [];
+    (s.ai_events || []).slice(0, 2).forEach(e => lines.push(`<div><i class="fa fa-bolt text-warning"></i> ${esc(e.time)} · <b>${esc(e.label)}</b> ×${e.count} <span class="text-ink-3">(${esc(e.model)})</span></div>`));
+    (s.detections || []).slice(0, 3).forEach(d => lines.push(`<div><i class="fa fa-user-check text-success"></i> ${esc(d.time)} · <b>${esc(d.name)}</b> <span class="text-ink-3">${esc(d.result || '')}</span></div>`));
+    if (lines.length) $('last-' + c.id).innerHTML = lines.join('');
+  });
+  $('sumLine').textContent = `${live} of ${cams.length} live`;
+}
+
+async function poll() {
+  const r = await api('{{ url_for("cameras.live_status") }}');
+  if (r._status === 200) { st = r; paint(); }
+}
+function refreshPics() {   // snapshots, not video: 20 cameras stay light on the server
+  (D.halls[hall] || []).forEach(c => {
+    const img = $('img-' + c.id);
+    if (img && (st[c.id] || {}).state === 'live') img.src = `/cameras/c/${c.id}/snap.jpg?t=${Date.now()}`;
+  });
+}
+function openBig(id) {
+  const c = (D.halls[hall] || []).find(x => x.id === id); if (!c) return;
+  $('bigTitle').textContent = `${c.label} · ${c.location || ''}`;
+  $('bigImg').src = `/cameras/c/${id}/feed`;
+  $('bigInfo').textContent = (st[id] || {}).info || '';
+  (bigModal ||= new bootstrap.Modal($('bigModal'))).show();
+}
+document.getElementById('bigModal').addEventListener('hidden.bs.modal', () => { $('bigImg').src = ''; });
+async function ctl(id, what) {
+  const r = await api(`/cameras/c/${id}/${what}`, { method: 'POST' });
+  toast(r.ok ? (what === 'start' ? 'Starting…' : 'Stopped.') : (r.msg || 'Failed'), r.ok ? 'info' : 'danger');
+  setTimeout(poll, 1500);
+}
+build(); poll(); setInterval(poll, 3000); setInterval(refreshPics, 2000);
+</script>
+{% endblock %}

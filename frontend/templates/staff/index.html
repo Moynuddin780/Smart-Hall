@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hall_badge, empty with context %}
+{% block title %}Staff & Users{% endblock %}
+{% block page_title %}Staff & users{% endblock %}
+{% block page_sub %}{{ 'Staff of each hall — admins, provost, cooks, meal servers and support staff work for their own hall' if current_user.role == 'superadmin' else 'Cooks, meal distributors and support staff of ' ~ current_user.hall|hall_name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 justify-content-end mb-3">
+  {% if can('complaints') %}<a href="{{ url_for('complaints.routing') }}" class="btn btn-soft"><i class="fa fa-route me-1"></i>Complaint routing</a>{% endif %}
+  <a href="{{ url_for('staff.add', role='support') }}" class="btn btn-soft"><i class="fa fa-screwdriver-wrench me-1"></i>Add support staff</a>
+  <a href="{{ url_for('staff.add') }}" class="btn btn-gold"><i class="fa fa-user-plus me-1"></i>Add account</a>
+</div>
+{% for sec in sections %}
+<section class="staff-hall">
+  <div class="sh-title">
+    {% if sec.hall %}<span class="b b-{{ sec.hall }}" style="font-size:.9rem"><i class="fa {{ HALLS[sec.hall].icon }}"></i>{{ HALLS[sec.hall].name }}</span>
+    {% else %}<span class="b b-navy" style="font-size:.9rem"><i class="fa fa-building-columns"></i>All halls</span>{% endif %}
+    <h2>{{ sec.count }} account{{ 's' if sec.count != 1 }}</h2>
+  </div>
+  <div class="row g-3">
+  {% for role, info, users in sec.groups %}
+  <div class="col-xl-6">
+  <div class="card-x h-100">
+    <div class="hd"><i class="fa {{ info.icon }} text-ink-3"></i><h2>{{ info.label if info.label.endswith('Staff') else info.label ~ 's' }}</h2><span class="b b-mute">{{ users|length }}</span>
+      <div class="actions"><a href="{{ url_for('staff.add', role=role, hall=sec.hall or None) }}" class="btn btn-sm btn-soft" title="Add {{ info.label|lower }}"><i class="fa fa-plus"></i></a></div></div>
+    <div class="bd flush">
+      {% if users %}
+      {% for u in users %}
+      <div class="feed-item align-items-start">
+        <img class="av" src="{{ url_for('main.user_photo', user_id=u.id) }}" alt="">
+        <div class="min-w-0 flex-grow-1">
+          <div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">{{ u.full_name }}</span>
+            {% if u.designation %}<span class="b b-navy">{{ u.designation }}</span>{% endif %}
+            {% if not u.is_active %}<span class="b b-mute">Disabled</span>{% endif %}</div>
+          <div class="small text-ink-3"><span class="mono">{{ u.username }}</span>{% if u.phone %} · {{ u.phone }}{% endif %} · last sign-in {{ u.last_login|dt('%d %b, %I:%M %p') }}</div>
+          {% if user_cats[u.id] %}<div class="mt-1">{% for k in user_cats[u.id] %}<span class="cat-chip" title="Solves {{ categories[k].label }} complaints">{{ categories[k].emoji }} {{ categories[k].label }}</span>{% endfor %}</div>{% endif %}
+        </div>
+        <div class="text-nowrap">
+          <a href="{{ url_for('staff.edit', uid=u.id) }}" class="btn btn-sm btn-soft" title="Edit"><i class="fa fa-pen"></i></a>
+          <form method="POST" action="{{ url_for('staff.delete', uid=u.id) }}" class="d-inline" data-confirm="Delete account {{ u.username }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-soft text-danger" title="Delete"><i class="fa fa-trash"></i></button></form>
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}{{ empty(info.icon, 'No ' ~ info.label|lower ~ ' accounts yet') }}{% endif %}
+    </div>
+  </div>
+  </div>
+  {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

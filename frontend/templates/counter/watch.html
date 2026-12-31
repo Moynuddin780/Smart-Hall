@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty with context %}
+{% block title %}Dining Watch{% endblock %}
+{% block page_title %}Dining watch{% endblock %}
+{% block page_sub %}{{ HALLS[hall].name }} · {{ date.strftime('%a %d %b %Y') }} · {{ MEALS[meal].emoji }} {{ MEALS[meal].label }} — who came with the meal OFF, and what each student did{% endblock %}
+{% block extra_css %}<style>
+.snap { width: 168px; height: 105px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #111114; }
+.snap-sm { width: 96px; height: 60px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #111114; }
+.act-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #fff6d1; font-size: .8rem; font-weight: 600; margin: 2px 4px 2px 0; }
+.nm-card { display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+</style>{% endblock %}
+{% block content %}
+<div class="card-x mb-3"><div class="bd">
+  <form class="filters" method="GET">
+    {% if halls|length > 1 %}<div><label class="form-label">Hall</label><select name="hall" class="form-select">{% for h in halls %}<option value="{{ h }}" {{ 'selected' if h == hall }}>{{ HALLS[h].name }}</option>{% endfor %}</select></div>{% endif %}
+    <div><label class="form-label">Date</label><input type="date" name="date" value="{{ date.isoformat() }}" class="form-control"></div>
+    <div><label class="form-label">Meal</label><select name="meal" class="form-select">{% for k, m in MEALS.items() %}<option value="{{ k }}" {{ 'selected' if k == meal }}>{{ m.emoji }} {{ m.label }}</option>{% endfor %}</select></div>
+    <div style="min-width:auto"><button class="btn btn-navy"><i class="fa fa-filter me-1"></i>Show</button></div>
+    <div style="min-width:auto" class="ms-auto"><a href="{{ url_for('counter.live', hall=hall) }}" class="btn btn-soft"><i class="fa fa-tv me-1"></i>Dining live</a></div>
+  </form>
+</div></div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#fee2e2;color:#b91c1c"><i class="fa fa-user-xmark"></i></div><div><div class="lbl">Came with meal OFF</div><div class="val text-danger">{{ no_meal|length }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#fdf1c4;color:#26262c"><i class="fa fa-video"></i></div><div><div class="lbl">Seen in dining</div><div class="val">{{ came }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#dcfce7;color:#15803d"><i class="fa fa-bowl-food"></i></div><div><div class="lbl">Served / meals ON</div><div class="val text-success">{{ served }} / {{ planned }}</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#fef3c7;color:#b45309"><i class="fa fa-brain"></i></div><div><div class="lbl">Students with AI activity</div><div class="val" style="color:#b45309">{{ activity|length }}</div></div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-6">
+    <div class="card-x mb-3">
+      <div class="hd"><i class="fa fa-user-xmark text-danger"></i><h2>Came to dining with the meal OFF</h2><span class="b b-bad ms-auto">{{ no_meal|length }}</span></div>
+      <div class="bd flush">
+        {% for x in no_meal %}{% set p = x.p %}
+        <div class="nm-card">
+          {% if x.snap %}<a href="{{ x.snap }}" target="_blank"><img class="snap" src="{{ x.snap }}" alt="Camera picture of {{ p.name }}" loading="lazy"></a>
+          {% else %}<img class="av av-lg" src="{{ url_for('main.user_photo', user_id=p.user_id) }}" alt="">{% endif %}
+          <div class="min-w-0 flex-grow-1">
+            <div class="fw-semibold"><a class="text-reset" href="{{ url_for('students.detail', pid=p.id) }}">{{ p.name }}</a>
+              {% if p.user and p.user.is_teacher %}<span class="b b-gold" style="font-size:.66rem">Teacher</span>{% endif %}</div>
+            <div class="small text-ink-3"><span class="meal-id">{{ p.meal_id }}</span> · Room {{ p.room_no or '—' }} · {{ p.student_id }}</div>
+            <div class="small mt-1"><i class="fa fa-video text-ink-3 me-1"></i>{{ x.camera }} · {{ x.seen_at|dt('%I:%M %p') }}{% if x.confidence %} · {{ (x.confidence * 100)|int }}%{% endif %}</div>
+          </div>
+          {% if x.served_extra %}<span class="b b-warn" title="The counter served this student although the meal was OFF">served as extra</span>{% else %}<span class="b b-bad">meal OFF</span>{% endif %}
+        </div>
+        {% else %}{{ empty('fa-circle-check', 'Nobody came with the meal OFF', 'The dining cameras recognise every face in meal time; anyone whose meal is OFF is listed here with the camera picture.') }}{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-6">
+    <div class="card-x mb-3">
+      <div class="hd"><i class="fa fa-brain text-ink-3"></i><h2>What each student did</h2>
+        <span class="ms-auto">{% for lb, n in totals.items() %}<span class="act-chip">{{ lb }} · {{ n }}</span>{% endfor %}</span></div>
+      <div class="bd flush">
+        {% for a in activity %}{% set p = a.p %}
+        <div class="nm-card align-items-start">
+          <img class="av av-lg" src="{{ url_for('main.user_photo', user_id=p.user_id) }}" alt="">
+          <div class="min-w-0 flex-grow-1">
+            <div class="fw-semibold"><a class="text-reset" href="{{ url_for('students.detail', pid=p.id) }}">{{ p.name }}</a>
+              <span class="small text-ink-3">· {{ p.meal_id }}</span>
+              {% if a.served %}<span class="b b-ok" style="font-size:.66rem">served</span>{% elif a.meal_on %}<span class="b b-navy" style="font-size:.66rem">meal ON</span>{% else %}<span class="b b-bad" style="font-size:.66rem">meal OFF</span>{% endif %}</div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              {% for e in a.events %}
+              <div class="text-center">
+                {% if e.snap %}<a href="{{ e.snap }}" target="_blank"><img class="snap-sm" src="{{ e.snap }}" alt="{{ e.label }}" loading="lazy"></a>{% endif %}
+                <div class="small"><b>{{ e.label }}</b></div><div class="tiny">{{ e.at|dt('%I:%M %p') }} · {{ e.camera }}</div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        {% else %}{{ empty('fa-brain', 'No student activity recorded for this meal', 'Assign your trained models (eating, taking food away …) to the dining-area cameras in Camera Setup. Each detection is linked to the recognised student it belongs to.') }}{% endfor %}
+        {% if loose %}<div class="p-3 small text-ink-3 border-top"><i class="fa fa-circle-question me-1"></i>Not linked to a recognised face: {% for lb, n in loose.items() %}<b>{{ lb }}</b> × {{ n }}{{ ', ' if not loop.last }}{% endfor %} — see <a href="{{ url_for('ai.events') }}">AI events</a>.</div>{% endif %}
+      </div>
+    </div>
+    <div class="card-x">
+      <div class="hd"><i class="fa fa-video text-ink-3"></i><h2>Dining-area cameras</h2></div>
+      <div class="bd flush">
+        {% for x in cams %}
+        <div class="feed-item"><i class="fa {{ 'fa-cash-register' if x.cam.purpose == 'counter' else 'fa-video' }} text-ink-3"></i>
+          <div class="min-w-0 flex-grow-1"><div class="fw-semibold">{{ x.cam.label }}</div>
+            <div class="small text-ink-3">{{ 'Meal counter ' ~ x.cam.counter_no if x.cam.purpose == 'counter' else 'Dining area' }}{% if not x.cam.face_on %} · <span class="text-danger">face recognition off</span>{% endif %}</div></div>
+          <span class="small">{% for m in x.models %}<span class="act-chip"><i class="fa fa-brain"></i>{{ m }}</span>{% else %}<span class="text-ink-3">no AI model</span>{% endfor %}</span>
+          <span class="b {{ 'b-ok' if x.state == 'live' else 'b-mute' }}">{{ x.state|replace('_', ' ') }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

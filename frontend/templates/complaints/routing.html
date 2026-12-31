@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hall_badge, empty with context %}
+{% block title %}Complaint Routing{% endblock %}
+{% block page_title %}Who solves which complaint{% endblock %}
+{% block page_sub %}{{ HALLS[hall].name }} · a resident's complaint goes to everyone listed for its category; a category with nobody goes to the hall office{% endblock %}
+{% block content %}
+{% if halls|length > 1 %}
+<div class="seg mb-3">{% for h in halls %}<a href="{{ url_for('complaints.routing', hall=h) }}" class="{{ 'on' if h == hall }}"><i class="fa {{ HALLS[h].icon }} me-1"></i>{{ HALLS[h].name }}</a>{% endfor %}</div>
+{% endif %}
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  {% if unrouted_n %}<div class="tip mb-0 flex-grow-1"><i class="fa fa-triangle-exclamation text-warning me-1"></i><b>{{ unrouted_n }} categor{{ 'y has' if unrouted_n == 1 else 'ies have' }} nobody yet</b> — their complaints go to the hall admins of {{ HALLS[hall].short }}.</div>
+  {% else %}<div class="tip mb-0 flex-grow-1"><i class="fa fa-circle-check text-success me-1"></i>Every category has someone who solves it.</div>{% endif %}
+  {% if can('staff', 2) %}<a href="{{ url_for('staff.add', role='support') }}" class="btn btn-gold"><i class="fa fa-user-plus me-1"></i>Add support staff (electrician, plumber …)</a>{% endif %}
+</div>
+
+<div class="card-x">
+  <div class="bd flush"><div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th style="width:230px">Category</th><th>Who solves it</th><th class="text-center" style="width:90px">Open</th>{% if can_edit_routing %}<th style="width:320px">Add a person</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for k in rows %}{% set c = categories[k] %}{% set people = routing.get(k) or [] %}{% set ids = people|map(attribute='id')|list %}
+    <tr>
+      <td><div class="d-flex align-items-center gap-2"><span style="font-size:1.4rem">{{ c.emoji }}</span>
+        <div><div class="fw-semibold">{{ c.label }}</div><div class="small text-ink-3">usually: {{ c.team }}</div></div></div></td>
+      <td>
+        {% for u in people %}
+        <span class="chip-user"><img src="{{ url_for('main.user_photo', user_id=u.id) }}" alt="">{{ u.full_name }}{% if u.designation %} <span class="text-ink-3 fw-normal">· {{ u.designation }}</span>{% elif u.role_label %} <span class="text-ink-3 fw-normal">· {{ u.role_label }}</span>{% endif %}
+          {% if can_edit_routing %}<form method="POST" class="d-inline" data-confirm="Stop sending {{ c.label }} complaints to {{ u.full_name }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hall" value="{{ hall }}">
+            <input type="hidden" name="action" value="remove"><input type="hidden" name="category" value="{{ k }}"><input type="hidden" name="user_id" value="{{ u.id }}">
+            <button title="Remove" aria-label="Remove {{ u.full_name }}"><i class="fa fa-xmark"></i></button></form>{% endif %}</span>
+        {% else %}<span class="b b-warn"><i class="fa fa-building-columns"></i>Hall office</span>{% endfor %}
+      </td>
+      <td class="text-center">{% set n = open.get(k, 0) %}{% if n %}<a href="{{ url_for('complaints.index', category=k, hall=hall) }}" class="b b-warn">{{ n }}</a>{% else %}<span class="text-ink-3">—</span>{% endif %}</td>
+      {% if can_edit_routing %}
+      <td>
+        <form method="POST" class="d-flex gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hall" value="{{ hall }}">
+          <input type="hidden" name="action" value="add"><input type="hidden" name="category" value="{{ k }}">
+          <select name="user_id" class="form-select form-select-sm" required aria-label="Person for {{ c.label }}">
+            <option value="">— choose —</option>
+            {% for u in candidates %}{% if u.id not in ids %}<option value="{{ u.id }}">{{ u.full_name }} · {{ u.designation or u.role_label }}</option>{% endif %}{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-navy"><i class="fa fa-plus"></i></button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div></div>
+</div>
+{% if not candidates and can_edit_routing %}
+<div class="tip mt-3"><i class="fa fa-circle-info me-1"></i>No staff account in {{ HALLS[hall].short }} can be picked yet. Create <b>Support staff</b> accounts (role “Support Staff”, designation e.g. Electrician) on the Staff page — or pick the cook / hall admin for a category.</div>
+{% endif %}
+{% endblock %}

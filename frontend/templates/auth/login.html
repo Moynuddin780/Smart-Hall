@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d1d22">
+<title>Sign in · Smart Hall</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/techture_favicon_64.png') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/techture_favicon_192.png') }}">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<link href="{{ url_for('static', filename='css/app.css') }}?v=8" rel="stylesheet">
+</head>
+<body>
+<main class="auth">
+  <div class="auth-shell">
+    <div class="auth-brand">
+      <img class="auth-mark" src="{{ url_for('static', filename='img/techture_mark.png') }}" alt="Techture">
+      <h1>Smart Hall</h1>
+      <div class="auth-rule"></div>
+      <div class="auth-motto">Security · Dining · Residents</div>
+      <div class="auth-pill"><i class="fa fa-building-user"></i> Residential Hall Management System</div>
+    </div>
+
+    <div class="auth-card">
+      <h2>Welcome Back</h2>
+      <div class="sub">Sign in to your hall account</div>
+
+      {% with msgs = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in msgs %}
+        <div class="alert alert-{{ 'danger' if cat=='danger' else 'warning' if cat=='warning' else 'success' if cat=='success' else 'info' }} py-2" style="border-radius:10px;font-size:.88rem">{{ msg }}</div>
+        {% endfor %}
+      {% endwith %}
+
+      <form method="POST" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label" for="username">Username</label>
+        <div class="auth-field mb-3">
+          <i class="fa fa-user"></i>
+          <input type="text" name="username" id="username" class="form-control" placeholder="Username or student ID" required autofocus autocapitalize="none">
+        </div>
+        <label class="form-label" for="pw">Password</label>
+        <div class="auth-field mb-3">
+          <i class="fa fa-lock"></i>
+          <input type="password" name="password" id="pw" class="form-control" placeholder="Enter your password" required>
+          <button type="button" class="eye" onclick="const p=document.getElementById('pw');p.type=p.type==='password'?'text':'password';this.firstElementChild.classList.toggle('fa-eye-slash')" aria-label="Show password"><i class="fa fa-eye"></i></button>
+        </div>
+        <div class="auth-row mb-4">
+          <div class="form-check m-0">
+            <input class="form-check-input" type="checkbox" name="remember" id="rem">
+            <label class="form-check-label small" for="rem">Keep me signed in</label>
+          </div>
+          <a class="auth-link" href="/forgot-password" id="forgotLink">Forgot password?</a>
+        </div>
+        <button class="btn btn-signin w-100"><i class="fa fa-right-to-bracket me-2"></i>Sign In</button>
+      </form>
+      <div class="auth-or"><span>New to Smart Hall?</span></div>
+      <a class="btn btn-auth-alt w-100" href="/register"><i class="fa fa-user-plus me-2"></i>Create an account</a>
+      <script>
+        // carry the typed username to the forgot-password form
+        document.getElementById('forgotLink').addEventListener('click', function (e) {
+          const u = document.getElementById('username').value.trim();
+          if (u) this.href = this.href.split('?')[0] + '?u=' + encodeURIComponent(u);
+        });
+      </script>
+    </div>
+    <div class="auth-foot">© Smart Hall · Powered by <b>Techture</b> · AI face recognition hall management</div>
+  </div>
+</main>
+</body>
+</html>

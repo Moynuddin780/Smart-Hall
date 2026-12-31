@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}AI Events{% endblock %}
+{% block page_title %}AI events{% endblock %}
+{% block page_sub %}What the AI models saw on the cameras — with a snapshot of the moment{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3" id="tiles"></div>
+
+<div class="card-x mb-3"><div class="bd">
+  <form class="row g-2 align-items-end" id="filters" method="get">
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">Hall</label><select class="form-select form-select-sm" name="hall" id="f-hall"></select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">Camera</label><select class="form-select form-select-sm" name="camera" id="f-camera"></select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">Model</label><select class="form-select form-select-sm" name="model" id="f-model"></select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">Detected</label><select class="form-select form-select-sm" name="label" id="f-label"></select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">Date</label><input type="date" class="form-control form-control-sm" name="date" id="f-date"></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">Status</label><select class="form-select form-select-sm" name="status" id="f-status">
+      <option value="">All</option><option value="new">New</option><option value="reviewed">Reviewed</option></select></div>
+    <div class="col-12 d-flex gap-2 flex-wrap">
+      <button class="btn btn-sm btn-navy"><i class="fa fa-filter me-1"></i>Filter</button>
+      <a class="btn btn-sm btn-soft" href="{{ url_for('ai.events') }}">Clear</a>
+      <a class="btn btn-sm btn-soft" id="csv" href="#"><i class="fa fa-file-csv me-1"></i>Export CSV</a>
+      <button type="button" class="btn btn-sm btn-soft ms-auto" id="reviewAll" onclick="reviewAll()"><i class="fa fa-check-double me-1"></i>Mark all new as reviewed</button>
+    </div>
+  </form>
+</div></div>
+
+<div class="row g-3" id="grid"></div>
+<div class="d-flex justify-content-center gap-2 mt-3" id="pager"></div>
+
+<div class="modal fade" id="snapModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content" style="border-radius:16px;overflow:hidden">
+    <div class="modal-header py-2"><h6 class="modal-title" id="snapTitle"></h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body p-0 bg-black"><img id="snapImg" alt="" style="width:100%;display:block"></div>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.ev { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; height: 100%; display: flex; flex-direction: column; }
+.ev.new { border-color: #fdba74; box-shadow: 0 0 0 2px #ffedd5; }
+.ev .pic { aspect-ratio: 16/9; background: #1d1d22; cursor: zoom-in; display: grid; place-items: center; color: #8d8c96; }
+.ev .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ev .bd { padding: 10px 12px; font-size: .82rem; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.ev .what { font-family: var(--display); font-weight: 700; font-size: 1rem; }
+.tile-lbl { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); }
+.tile-lbl .n { font-family: var(--display); font-size: 1.6rem; font-weight: 700; color: #b45309; line-height: 1; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const D = {{ data|tojson }};
+const $ = id => document.getElementById(id);
+const HALL_NAME = { male: 'Male Hall', female: 'Female Hall' };
+let snapModal = null;
+
+function opts(el, list, sel, all = 'All') {
+  el.innerHTML = `<option value="">${all}</option>` + list.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(l)}</option>`).join('');
+}
+const F = D.filters;
+opts($('f-hall'), ['male', 'female'].filter(h => D.halls.includes(h)).map(h => [h, HALL_NAME[h] || h]), F.hall);
+opts($('f-camera'), D.cameras.map(c => [c.id, `${c.label}${D.halls.length > 1 ? ' · ' + (HALL_NAME[c.hall] || c.hall).split(' ')[0] : ''}`]), F.camera);
+opts($('f-model'), D.models.map(m => [m.id, m.name]), F.model);
+opts($('f-label'), D.labels.map(l => [l, l]), F.label);
+$('f-date').value = F.date || ''; $('f-status').value = F.status || '';
+$('csv').href = '{{ url_for("ai.export") }}?' + new URLSearchParams(Object.entries(F).filter(([, v]) => v)).toString();
+if (!D.editor) $('reviewAll').hidden = true;
+
+$('tiles').innerHTML = (D.today.length ? D.today : [{ label: 'No AI events today', n: 0, fresh: 0 }]).map(t =>
+  `<div class="col-6 col-md-3 col-xl-2"><div class="tile-lbl"><div class="small text-ink-3 text-truncate">Today · ${esc(t.label)}</div>
+     <div class="n">${t.n}</div><div class="small ${t.fresh ? 'text-danger' : 'text-ink-3'}">${t.fresh} new</div></div></div>`).join('');
+
+function render() {
+  if (!D.events.length) { $('grid').innerHTML = `<div class="col-12"><div class="card-x"><div class="empty"><i class="fa fa-bolt"></i><div class="fw-semibold">No AI events</div>
+    <small>When a camera's AI model sees a watched class, it shows up here.</small></div></div></div>`; return; }
+  $('grid').innerHTML = D.events.map(e => `<div class="col-sm-6 col-lg-4 col-xxl-3"><div class="ev ${e.reviewed ? '' : 'new'}" id="ev-${e.id}">
+    <div class="pic" onclick="snap(${e.id})">${e.snapshot ? `<img loading="lazy" src="/ai/events/${e.id}/snap.jpg" alt="">` : '<i class="fa fa-image fa-2x"></i>'}</div>
+    <div class="bd">
+      <div class="d-flex align-items-center gap-2"><span class="what">${esc(e.label)}</span><span class="b b-gold">×${e.count}</span>
+        <span class="b b-mute">${Math.round(e.confidence * 100)}%</span>${e.reviewed ? '<span class="b b-ok ms-auto">reviewed</span>' : '<span class="b b-warn ms-auto">new</span>'}</div>
+      <div class="text-ink-2"><i class="fa fa-video me-1 text-ink-3"></i>${esc(e.camera)}${e.location ? ' · ' + esc(e.location) : ''} · ${esc((HALL_NAME[e.hall] || e.hall).split(' ')[0])}</div>
+      <div class="text-ink-3"><i class="fa fa-brain me-1"></i>${esc(e.model)} · ${esc(e.time)}</div>
+      ${D.editor ? `<div class="d-flex gap-2 mt-auto pt-1">${e.reviewed ? '' : `<button class="btn btn-sm btn-soft py-0" onclick="review(${e.id})"><i class="fa fa-check me-1"></i>Reviewed</button>`}
+        <button class="btn btn-sm btn-soft py-0 ms-auto" onclick="del(${e.id})" title="Delete"><i class="fa fa-trash"></i></button></div>` : ''}
+    </div></div></div>`).join('');
+  const q = p => '?' + new URLSearchParams({ ...Object.fromEntries(Object.entries(F).filter(([, v]) => v)), page: p }).toString();
+  $('pager').innerHTML = D.pages > 1 ? `${D.page > 1 ? `<a class="btn btn-sm btn-soft" href="${q(D.page - 1)}">‹ Newer</a>` : ''}
+    <span class="small text-ink-3 align-self-center">Page ${D.page} of ${D.pages} · ${D.total} events</span>
+    ${D.page < D.pages ? `<a class="btn btn-sm btn-soft" href="${q(D.page + 1)}">Older ›</a>` : ''}` : `<span class="small text-ink-3">${D.total} event${D.total === 1 ? '' : 's'}</span>`;
+}
+function snap(id) {
+  const e = D.events.find(x => x.id === id); if (!e || !e.snapshot) return;
+  $('snapTitle').textContent = `${e.label} ×${e.count} · ${e.camera} · ${e.time}`;
+  $('snapImg').src = `/ai/events/${id}/snap.jpg`;
+  (snapModal ||= new bootstrap.Modal($('snapModal'))).show();
+}
+async function review(id) {
+  const r = await api('{{ url_for("ai.review") }}', { method: 'POST', body: { ids: [id] } });
+  if (r.ok) { D.events.find(x => x.id === id).reviewed = true; render(); }
+}
+async function reviewAll() {
+  if (!confirm('Mark every new AI event of your halls as reviewed?')) return;
+  const r = await api('{{ url_for("ai.review") }}', { method: 'POST', body: { all: true } });
+  if (r.ok) { D.events.forEach(e => e.reviewed = true); render(); toast(`${r.reviewed} event(s) marked reviewed.`, 'success'); }
+}
+async function del(id) {
+  if (!confirm('Delete this event and its snapshot?')) return;
+  const r = await api(`/ai/events/${id}/delete`, { method: 'POST' });
+  if (r.ok) { D.events = D.events.filter(x => x.id !== id); render(); }
+}
+render();
+</script>
+{% endblock %}

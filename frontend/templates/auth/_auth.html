@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d1d22">
+<title>{% block title %}{% endblock %} · Smart Hall</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/techture_favicon_64.png') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/techture_favicon_192.png') }}">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<link href="{{ url_for('static', filename='css/app.css') }}?v=8" rel="stylesheet">
+</head>
+<body>
+<main class="auth">
+  <div class="auth-shell {% block shell_class %}{% endblock %}">
+    <a class="auth-brand compact" href="{{ url_for('auth.login') }}">
+      <img class="auth-mark" src="{{ url_for('static', filename='img/techture_mark.png') }}" alt="Techture">
+      <h1>Smart Hall</h1>
+      <div class="auth-rule"></div>
+      <div class="auth-motto">Security · Dining · Residents</div>
+    </a>
+    <div class="auth-card">
+{% block card %}{% endblock %}
+    </div>
+    <div class="auth-foot">© Smart Hall · Powered by <b>Techture</b> · AI face recognition hall management</div>
+  </div>
+</main>
+<script>
+document.querySelectorAll('[data-eye]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    const p = document.getElementById(b.dataset.eye);
+    p.type = p.type === 'password' ? 'text' : 'password';
+    b.firstElementChild.classList.toggle('fa-eye-slash');
+  });
+});
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

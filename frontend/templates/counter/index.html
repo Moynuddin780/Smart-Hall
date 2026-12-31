@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty with context %}
+{% block title %}Counter Screens{% endblock %}
+{% block page_title %}Meal counter screens{% endblock %}
+{% block page_sub %}Open one on the big monitor of each serving point — the camera shows the nearest student with meal ON / OFF{% endblock %}
+{% block content %}
+{% set states = {'live': ['b-ok', 'live'], 'connecting': ['b-warn', 'connecting'], 'loading': ['b-warn', 'loading'], 'reconnecting': ['b-warn', 'reconnecting'],
+                 'error': ['b-bad', 'error'], 'stopped': ['b-mute', 'stopped'], 'no_url': ['b-mute', 'no URL yet']} %}
+<div class="tip mb-4"><b><i class="fa fa-circle-info"></i> How it works:</b> each hall has two meal counters, each with its own camera and a big monitor.
+  Open the counter's screen on that monitor (press <i class="fa fa-expand"></i> for full screen). When a student steps up, the camera recognises the
+  <b>nearest face</b> and the screen shows the photo, the details and a large <b class="text-success">MEAL ON</b> / <b class="text-danger">MEAL OFF</b>.
+  Tap <b>Serve</b> to record it. A touch keyboard is there for a manual Meal ID search.
+  {% if meal %}<span class="ms-1">Now: <b>{{ MEALS[meal].emoji }} {{ MEALS[meal].label }}</b>{{ '' if serving else ' (next)' }}.</span>{% endif %}</div>
+{% for h in halls %}
+<div class="card-x mb-4">
+  <div class="hd"><i class="fa {{ HALLS[h.hall].icon }} text-ink-3"></i><h2>{{ HALLS[h.hall].name }}</h2>
+    <div class="actions"><a href="{{ url_for('counter.live', hall=h.hall) }}" class="btn btn-sm btn-soft"><i class="fa fa-tv me-1"></i>Dining live view</a></div></div>
+  <div class="bd">
+    <div class="row g-3">
+      {% for x in h.counters %}{% set st = states.get(x.state, ['b-mute', x.state]) %}
+      <div class="col-md-6 col-xl-4">
+        <div class="launch {{ 'live' if x.state == 'live' }}">
+          <div class="d-flex align-items-start"><span class="em"><i class="fa fa-cash-register"></i></span>
+            <span class="ms-auto b {{ st[0] }}">{{ st[1] }}</span></div>
+          <h3>Counter {{ x.cam.counter_no }}</h3>
+          <div class="small text-ink-3">{{ x.cam.label }}{% if x.cam.location %} · {{ x.cam.location }}{% endif %}{% if not x.cam.face_on %} · <span class="text-danger">face recognition off</span>{% endif %}</div>
+          <div class="mt-auto pt-3"><a href="{{ url_for('counter.screen', hall=h.hall, n=x.cam.counter_no) }}" class="btn btn-navy w-100 py-2" target="_blank"><i class="fa fa-display me-1"></i>Open counter {{ x.cam.counter_no }} screen</a></div>
+        </div>
+      </div>
+      {% else %}
+      <div class="col-12">{{ empty('fa-cash-register', 'No meal counter cameras yet', 'Camera Setup → choose “Meal counter” for the camera at each serving point. Manual-search screens still work:') }}
+        <div class="text-center mb-3">{% for k in [1, 2] %}<a href="{{ url_for('counter.screen', hall=h.hall, n=k) }}" class="btn btn-soft me-2" target="_blank">Counter {{ k }} screen (manual)</a>{% endfor %}</div></div>
+      {% endfor %}
+    </div>
+    {% if h.area %}
+    <div class="small text-ink-3 mt-3"><i class="fa fa-video me-1"></i>Dining-area cameras: {% for x in h.area %}{% set st = states.get(x.state, ['b-mute', x.state]) %}<span class="b {{ st[0] }} me-1">{{ x.cam.label }} · {{ st[1] }}</span>{% endfor %}</div>
+    {% endif %}
+  </div>
+</div>
+{% else %}<div class="card-x">{{ empty('fa-cash-register', 'No hall to serve') }}</div>{% endfor %}
+{% endblock %}

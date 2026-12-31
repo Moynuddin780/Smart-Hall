@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Permissions{% endblock %}
+{% block page_title %}Permissions{% endblock %}
+{% block page_sub %}Choose what each user level can open and change — None, View or Edit for every feature{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3" id="roleCards"></div>
+
+<div class="card-x mb-4">
+  <div class="hd"><i class="fa fa-table-cells text-ink-3"></i><h2>Feature access by user level</h2>
+    <div class="actions">
+      <span class="small text-ink-3 align-self-center d-none d-md-inline"><span class="lv lv0">None</span> <span class="lv lv1">View</span> <span class="lv lv2">Edit</span> — click a cell to change</span>
+      <button class="btn btn-sm btn-navy" id="saveBtn" onclick="saveAll()" disabled><i class="fa fa-save me-1"></i>Save changes</button>
+    </div></div>
+  <div class="bd flush"><div class="tbl-wrap"><table class="tbl matrix" id="matrix"></table></div></div>
+  <div class="bd small text-ink-3 border-top"><i class="fa fa-crown text-warning me-1"></i>The <b>Super Admin</b> always has full access (this page included). Students use their own portal (meal planner, bill, complaints) and are not part of this table.
+    Hall-bound levels act on their own hall only; Registrar and levels not tied to a hall act on both halls.</div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card-x h-100"><div class="hd"><i class="fa fa-user-plus text-primary"></i><h2>Add a user level</h2></div>
+      <div class="bd">
+        <p class="small text-ink-3">For example <b>Security Guard</b> (gate console only), <b>Accountant</b> (billing), <b>Hall Supervisor</b>. After adding, set its access in the table and create accounts in <a href="{{ url_for('staff.index') }}">Staff & Users</a>.</p>
+        <label class="form-label">Name</label><input class="form-control mb-2" id="r-label" maxlength="40" placeholder="Security Guard">
+        <label class="form-label">Icon</label>
+        <div class="d-flex flex-wrap gap-2 mb-2" id="iconPick"></div>
+        <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="r-hall" checked><label class="form-check-label" for="r-hall">Works for one hall only</label></div>
+        <label class="form-label">Start with the access of</label>
+        <select class="form-select mb-3" id="r-copy"><option value="">Nothing (all None)</option></select>
+        <button class="btn btn-navy w-100" onclick="addRole()"><i class="fa fa-plus me-1"></i>Add user level</button>
+      </div></div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card-x h-100"><div class="hd"><i class="fa fa-user-gear text-ink-3"></i><h2>Exceptions for one person</h2></div>
+      <div class="bd">
+        <p class="small text-ink-3">Give one staff member more (or less) than their level — e.g. one cook who may also see meal reports.</p>
+        <input class="form-control mb-2" id="u-search" placeholder="Search staff by name or username…">
+        <div id="u-list" class="mb-2" style="max-height:180px;overflow:auto"></div>
+        <div id="u-edit"></div>
+      </div></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.matrix th.rl { text-align: center; min-width: 108px; text-transform: none; letter-spacing: 0; font-size: .74rem; }
+.matrix th.rl i { display: block; font-size: 1rem; margin-bottom: 2px; color: var(--navy-600); }
+.matrix td.cell { text-align: center; padding: 6px; }
+.matrix tr.grp td { background: #f5f5f7; font-size: .68rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); padding: 7px 14px; }
+.matrix td.mod { min-width: 250px; }
+.matrix td.mod b { font-size: .86rem; }
+.matrix td.mod small { display: block; color: var(--ink-3); font-size: .72rem; line-height: 1.3; }
+.lv { display: inline-block; min-width: 54px; border-radius: 20px; padding: 3px 10px; font-size: .72rem; font-weight: 700; cursor: pointer; user-select: none; border: 1px solid transparent; }
+.lv0 { background: #f2f2f4; color: #a3a2aa; } .lv1 { background: #fbf1d0; color: #8f6800; } .lv2 { background: #dcfce7; color: #166534; }
+.lv.changed { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-soft); }
+.lv.nodef::after { content: ' •'; color: var(--gold); }
+.role-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); height: 100%; }
+.role-card .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #fdf1c4; color: var(--navy-700); }
+.role-card .bar { height: 6px; background: #efeef1; border-radius: 6px; overflow: hidden; display: flex; }
+.role-card .bar span { display: block; height: 100%; }
+.icon-opt { width: 38px; height: 38px; border-radius: 10px; border: 1.5px solid var(--line); display: grid; place-items: center; cursor: pointer; color: var(--ink-2); }
+.icon-opt.on { border-color: var(--navy-600); background: #fff6d1; color: var(--navy-700); }
+.u-row { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: .84rem; }
+.u-row:hover { background: #f6f6f8; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const D = {{ data|tojson }};
+const $ = id => document.getElementById(id);
+const ICONS = ['fa-user-gear', 'fa-user-shield', 'fa-shield-halved', 'fa-calculator', 'fa-broom', 'fa-user-nurse', 'fa-clipboard-user', 'fa-headset', 'fa-user-tie', 'fa-person-military-pointing'];
+let pending = {};   // role → {module: level}
+let icon = ICONS[0];
+
+function roleCards() {
+  $('roleCards').innerHTML = D.roles.map(r => {
+    const lv = Object.values(r.levels), e = lv.filter(x => x === 2).length, v = lv.filter(x => x === 1).length, n = lv.length;
+    return `<div class="col-6 col-md-4 col-xl-2"><div class="role-card">
+      <div class="d-flex gap-2 align-items-center mb-2"><div class="ic"><i class="fa ${esc(r.icon)}"></i></div>
+        <div class="min-w-0"><b class="text-truncate d-block" style="font-size:.86rem">${esc(r.label)}</b><small class="text-ink-3">${r.users} user${r.users === 1 ? '' : 's'}${r.custom ? ' · custom' : ''}</small></div></div>
+      <div class="bar mb-1"><span style="width:${e / n * 100}%;background:#16a34a"></span><span style="width:${v / n * 100}%;background:#f2b705"></span></div>
+      <div class="small text-ink-3">${e} edit · ${v} view · ${n - e - v} none</div>
+      <div class="d-flex gap-2 mt-2">
+        <a href="#" class="small" onclick="resetRole('${r.key}');return false">Reset</a>
+        ${r.custom ? `<a href="#" class="small text-danger ms-auto" onclick="delRole('${r.key}');return false">Delete</a>` : ''}
+      </div></div></div>`;
+  }).join('');
+  $('r-copy').innerHTML = '<option value="">Nothing (all None)</option>' + D.roles.map(r => `<option value="${r.key}">${esc(r.label)}</option>`).join('');
+}
+
+function matrix() {
+  let html = `<thead><tr><th>Feature</th>${D.roles.map(r => `<th class="rl"><i class="fa ${esc(r.icon)}"></i>${esc(r.label)}</th>`).join('')}</tr></thead><tbody>`;
+  let group = '';
+  D.modules.forEach(m => {
+    if (m.group !== group) { group = m.group; html += `<tr class="grp"><td colspan="${D.roles.length + 1}">${esc(group)}</td></tr>`; }
+    html += `<tr><td class="mod"><i class="fa ${m.icon} text-ink-3 me-2"></i><b>${esc(m.label)}</b>
+      <small>${m.view_hint ? 'View: ' + esc(m.view_hint) : ''}${m.edit_hint ? (m.view_hint ? ' · ' : '') + 'Edit: ' + esc(m.edit_hint) : ''}</small></td>`;
+    D.roles.forEach(r => {
+      const cur = (pending[r.key] || {})[m.key] ?? r.levels[m.key];
+      const changed = (pending[r.key] || {})[m.key] !== undefined && pending[r.key][m.key] !== r.levels[m.key];
+      html += `<td class="cell"><span class="lv lv${cur} ${changed ? 'changed' : ''} ${cur !== r.defaults[m.key] && !changed ? 'nodef' : ''}"
+        title="${cur !== r.defaults[m.key] ? 'Changed from the default (' + ['None', 'View', 'Edit'][r.defaults[m.key]] + ')' : 'Default'}"
+        onclick="cycle('${r.key}','${m.key}',${m.has_edit})">${['None', 'View', m.has_edit ? 'Edit' : 'View'][cur]}</span></td>`;
+    });
+    html += '</tr>';
+  });
+  $('matrix').innerHTML = html + '</tbody>';
+  $('saveBtn').disabled = !Object.values(pending).some(o => Object.keys(o).length);
+}
+
+function cycle(role, mod, hasEdit) {
+  const r = D.roles.find(x => x.key === role);
+  const cur = (pending[role] || {})[mod] ?? r.levels[mod];
+  const next = hasEdit ? (cur + 1) % 3 : (cur ? 0 : 1);
+  (pending[role] ||= {})[mod] = next;
+  if (next === r.levels[mod]) delete pending[role][mod];
+  matrix();
+}
+
+async function saveAll() {
+  for (const [role, levels] of Object.entries(pending)) {
+    if (!Object.keys(levels).length) continue;
+    const r = await api('{{ url_for("perms.save") }}', { method: 'POST', body: { role, levels } });
+    if (!r.ok) { toast(r.msg || 'Could not save', 'danger'); return; }
+    D.roles = r.roles;
+  }
+  pending = {}; roleCards(); matrix();
+  toast('Permissions saved — they apply on the next page each user opens.', 'success');
+}
+
+async function resetRole(role) {
+  const r0 = D.roles.find(x => x.key === role);
+  if (!confirm(`Reset “${r0.label}” to its default access?`)) return;
+  const r = await api('{{ url_for("perms.reset") }}', { method: 'POST', body: { role } });
+  if (r.ok) { D.roles = r.roles; delete pending[role]; roleCards(); matrix(); toast('Reset to default.', 'success'); }
+}
+
+async function delRole(role) {
+  const r0 = D.roles.find(x => x.key === role);
+  if (!confirm(`Delete the user level “${r0.label}”?`)) return;
+  const r = await api(`/admin/permissions/roles/${role}/delete`, { method: 'POST' });
+  if (!r.ok) { toast(r.msg || 'Could not delete', 'danger'); return; }
+  D.roles = r.roles; roleCards(); matrix(); toast('Deleted.', 'success');
+}
+
+function icons() {
+  $('iconPick').innerHTML = ICONS.map(i => `<div class="icon-opt ${i === icon ? 'on' : ''}" onclick="icon='${i}';icons()"><i class="fa ${i}"></i></div>`).join('');
+}
+async function addRole() {
+  const r = await api('{{ url_for("perms.role_add") }}', { method: 'POST', body: { label: $('r-label').value, icon, hall_bound: $('r-hall').checked, copy_from: $('r-copy').value } });
+  if (!r.ok) { toast(r.msg || 'Could not add', 'danger'); return; }
+  D.roles = r.roles; $('r-label').value = ''; roleCards(); matrix();
+  toast('User level added — set its access in the table, then create its accounts in Staff & Users.', 'success', 6000);
+}
+
+// ── one person ──
+function userList() {
+  const q = $('u-search').value.toLowerCase();
+  const list = D.staff.filter(u => !q || u.name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q)).slice(0, 30);
+  $('u-list').innerHTML = list.map(u => `<div class="u-row" onclick="openUser(${u.id})"><i class="fa fa-user text-ink-3"></i><b>${esc(u.name)}</b>
+    <span class="text-ink-3">@${esc(u.username)} · ${esc(u.role_label)}${u.hall ? ' · ' + esc(D.halls[u.hall] || u.hall) : ''}</span>
+    ${u.overrides ? `<span class="b b-gold ms-auto">${u.overrides} exception${u.overrides === 1 ? '' : 's'}</span>` : ''}${u.active ? '' : '<span class="b b-mute ms-auto">inactive</span>'}</div>`).join('')
+    || '<div class="small text-ink-3">No staff found.</div>';
+}
+$('u-search').oninput = userList;
+
+async function openUser(id) {
+  const r = await api(`/admin/permissions/user/${id}`);
+  if (r._status !== 200) return;
+  const u = r.user;
+  $('u-edit').innerHTML = `<div class="border rounded-3 p-2">
+    <div class="d-flex align-items-center mb-2"><b>${esc(u.name)}</b><span class="text-ink-3 ms-2">${esc(u.role_label)}</span>
+      <button class="btn btn-sm btn-soft ms-auto" onclick="clearUser(${u.id})">Clear exceptions</button></div>
+    <div style="max-height:320px;overflow:auto"><table class="tbl small">${D.modules.map(m => {
+      const x = r.modules[m.key];
+      return `<tr><td>${esc(m.label)}</td><td class="text-ink-3">level: ${['None', 'View', 'Edit'][x.role]}</td><td>
+        <select class="form-select form-select-sm" data-m="${m.key}"><option value="">Same as level</option>
+          ${[0, 1].concat(m.has_edit ? [2] : []).map(v => `<option value="${v}" ${x.override === v ? 'selected' : ''}>${['None', 'View', 'Edit'][v]}</option>`).join('')}</select></td></tr>`;
+    }).join('')}</table></div>
+    <button class="btn btn-sm btn-navy mt-2" onclick="saveUser(${u.id})"><i class="fa fa-save me-1"></i>Save exceptions</button></div>`;
+}
+async function saveUser(id) {
+  const levels = {};
+  document.querySelectorAll('#u-edit select[data-m]').forEach(s => { levels[s.dataset.m] = s.value === '' ? null : +s.value; });
+  const r = await api(`/admin/permissions/user/${id}`, { method: 'POST', body: { levels } });
+  if (r.ok) { const s = D.staff.find(x => x.id === id); if (s) s.overrides = r.user.overrides; userList(); toast('Saved.', 'success'); }
+}
+async function clearUser(id) {
+  const r = await api(`/admin/permissions/user/${id}`, { method: 'POST', body: { clear: true } });
+  if (r.ok) { const s = D.staff.find(x => x.id === id); if (s) s.overrides = 0; userList(); openUser(id); }
+}
+
+roleCards(); matrix(); icons(); userList();
+</script>
+{% endblock %}

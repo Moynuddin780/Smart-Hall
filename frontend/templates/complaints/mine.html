@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty with context %}
+{% block title %}Complaints{% endblock %}
+{% block page_title %}Complaints{% endblock %}
+{% block page_sub %}Tick every problem you have — each one goes straight to the person who fixes it, and you get a notification when it is solved{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-xl-7">
+    <form method="POST" enctype="multipart/form-data" id="cform" class="card-x" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="hd"><i class="fa fa-pen-to-square text-ink-3"></i><h2>New complaint</h2></div>
+      <div class="bd">
+        <label class="form-label mb-1">Complaint type <span class="text-danger">*</span></label>
+        <div class="small text-ink-3 mb-2">Tick every problem you have, then write its details in the box that opens.</div>
+        <div class="cat-grid mb-3" id="catGrid">
+          {% for k in form_categories %}{% set c = categories[k] %}
+          <label class="cat-tick" data-cat="{{ k }}"><input type="checkbox" name="cats" value="{{ k }}"><span class="em">{{ c.emoji }}</span><span>{{ c.label }}</span></label>
+          {% endfor %}
+        </div>
+        <div id="details" class="d-grid gap-3"></div>
+        <div id="noneHint" class="empty py-3"><i class="fa fa-hand-pointer"></i><small>Tick one or more problems above.</small></div>
+      </div>
+      <div class="solve-bar" style="border-radius:0 0 16px 16px">
+        <span class="small text-ink-3 me-auto" id="selSum">Nothing ticked yet</span>
+        <button class="btn btn-navy" id="sendBtn" disabled><i class="fa fa-paper-plane me-1"></i>Submit</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="card-x">
+      <div class="hd"><i class="fa fa-list-check text-ink-3"></i><h2>My complaints</h2>
+        <span class="b b-warn ms-auto">{{ open_n }} open</span><span class="b b-ok">{{ solved_n }} solved</span></div>
+      <div class="bd flush">
+        {% if rows %}
+        {% for c in rows %}{% set st = COMPLAINT_STATUS[c.status] %}{% set cat = categories[c.category] if c.category in categories else None %}
+        <a class="feed-item align-items-start py-3 text-reset text-decoration-none" href="{{ url_for('complaints.detail', cid=c.id) }}">
+          <span style="font-size:1.4rem;line-height:1">{{ cat.emoji if cat else '📝' }}</span>
+          <div class="flex-grow-1 min-w-0">
+            <div class="d-flex gap-2 align-items-center flex-wrap"><span class="fw-semibold">{{ c.subject }}</span>
+              <span class="b {{ st.badge }}"><i class="fa {{ st.icon }}"></i>{{ st.label }}</span>
+              {% if c.priority == 'urgent' %}<span class="b b-bad">Urgent</span>{% endif %}</div>
+            <div class="small text-ink-3">{{ c.ticket }} · {{ cat.label if cat else c.category }} · {{ c.created_at|dt }}{% if c.location %} · {{ c.location }}{% endif %}</div>
+            {% if c.status == 'resolved' and c.handler %}<div class="small text-success mt-1"><i class="fa fa-circle-check me-1"></i>Solved by {{ c.handler.full_name }}{% if c.handler.designation %} ({{ c.handler.designation }}){% endif %} · {{ c.resolved_at|ago }}</div>
+            {% elif c.admin_note %}<div class="small text-ink-2 mt-1 text-truncate"><i class="fa fa-reply me-1 text-ink-3"></i>{{ c.admin_note }}</div>{% endif %}
+          </div>
+          {% if c.photo_count %}<span class="small text-ink-3 mt-1 text-nowrap"><i class="fa fa-image"></i> {{ c.photo_count }}</span>{% endif %}
+          <i class="fa fa-chevron-right text-ink-3 mt-2"></i>
+        </a>
+        {% endfor %}
+        {% else %}{{ empty('fa-face-smile', 'No complaints yet', 'Anything broken or bothering you? Tick it on the left.') }}{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<template id="detailTpl">
+  <div class="cat-detail" data-for="">
+    <div class="cd-hd"><span class="em"></span><span class="lb"></span><button type="button" class="btn btn-sm btn-soft ms-auto" data-untick title="Remove"><i class="fa fa-xmark"></i></button></div>
+    <div class="row g-2">
+      <div class="col-12"><textarea class="form-control" rows="3" data-f="d" maxlength="4000" placeholder="What is wrong, since when, anything that helps fix it."></textarea></div>
+      <div class="col-md-6"><input class="form-control form-control-sm" data-f="loc" maxlength="80" placeholder="Where? Room {{ p.room_no or '…' }} (default) · 3rd floor washroom"></div>
+      <div class="col-md-6"><label class="btn btn-soft btn-sm w-100 mb-0"><i class="fa fa-camera me-1"></i>Add photos <span class="text-ink-3">(up to {{ max_photos }})</span>
+        <input type="file" data-f="ph" accept="image/*" multiple hidden></label></div>
+      <div class="col-12 thumbs" data-thumbs></div>
+      <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" data-f="urgent">
+        <label class="form-check-label small">Urgent (safety, no water / electricity, health)</label></div></div>
+    </div>
+  </div>
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CATS = {{ categories|tojson }}, MAX = {{ max_photos }};
+const grid = document.getElementById('catGrid'), box = document.getElementById('details'), form = document.getElementById('cform');
+const tpl = document.getElementById('detailTpl');
+
+/* phone photos are big: shrink to ≤1600 px JPEG before upload (falls back to the original file) */
+async function shrink(file) {
+  if (!file.type.startsWith('image/') || file.size < 400 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .85));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+  } catch (_) { return file; }
+}
+
+function addDetail(k) {
+  const c = CATS[k], el = tpl.content.firstElementChild.cloneNode(true);
+  el.dataset.for = k;
+  el.querySelector('.em').textContent = c.emoji;
+  el.querySelector('.lb').textContent = c.label;
+  for (const f of el.querySelectorAll('[data-f]')) f.name = f.dataset.f === 'ph' ? `ph_${k}` : `${f.dataset.f}_${k}`;
+  el.querySelector('[data-f="d"]').required = true;
+  const input = el.querySelector('[data-f="ph"]'), thumbs = el.querySelector('[data-thumbs]');
+  input.addEventListener('change', async () => {
+    const files = [...input.files].slice(0, MAX), out = [];
+    for (const f of files) out.push(await shrink(f));
+    try { const dt = new DataTransfer(); out.forEach(f => dt.items.add(f)); input.files = dt.files; } catch (_) {}
+    thumbs.innerHTML = '';
+    out.forEach(f => { const i = document.createElement('img'); i.src = URL.createObjectURL(f); i.alt = ''; thumbs.appendChild(i); });
+    if (input.files.length > MAX) toast(`Only the first ${MAX} photos are sent.`, 'warning');
+  });
+  el.querySelector('[data-untick]').addEventListener('click', () => { const cb = grid.querySelector(`input[value="${k}"]`); cb.checked = false; sync(); });
+  box.appendChild(el);
+  el.querySelector('textarea').focus({ preventScroll: true });
+}
+
+function sync() {
+  const ticked = [...grid.querySelectorAll('input:checked')].map(i => i.value);
+  grid.querySelectorAll('.cat-tick').forEach(l => l.classList.toggle('on', ticked.includes(l.dataset.cat)));
+  box.querySelectorAll('.cat-detail').forEach(d => { if (!ticked.includes(d.dataset.for)) d.remove(); });
+  ticked.forEach(k => { if (!box.querySelector(`[data-for="${k}"]`)) addDetail(k); });
+  document.getElementById('noneHint').hidden = ticked.length > 0;
+  document.getElementById('sendBtn').disabled = !ticked.length;
+  document.getElementById('selSum').textContent = ticked.length
+    ? `${ticked.length} problem${ticked.length > 1 ? 's' : ''}: ` + ticked.map(k => CATS[k].emoji + ' ' + CATS[k].label).join(', ')
+    : 'Nothing ticked yet';
+}
+grid.addEventListener('change', sync);
+form.addEventListener('submit', e => {
+  const empty = [...box.querySelectorAll('textarea')].find(t => !t.value.trim());
+  if (empty) { e.preventDefault(); empty.focus(); toast('Write the details for every ticked problem.', 'warning'); return; }
+  document.getElementById('sendBtn').disabled = true;
+  document.getElementById('sendBtn').innerHTML = '<i class="fa fa-spinner fa-spin me-1"></i>Sending…';
+});
+sync();
+</script>
+{% endblock %}

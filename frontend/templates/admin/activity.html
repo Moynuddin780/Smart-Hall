@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Activity Log{% endblock %}
+{% block page_title %}Activity log{% endblock %}
+{% block page_sub %}Every change made through the website, every sign-in and failed sign-in — kept for 180 days{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3" id="stats"></div>
+<div class="card-x mb-3"><div class="bd">
+  <form class="row g-2 align-items-end" method="get">
+    <div class="col-md-4"><label class="form-label small mb-1">User</label><input class="form-control form-control-sm" name="user" id="f-user" placeholder="username"></div>
+    <div class="col-md-3"><label class="form-label small mb-1">Area</label><select class="form-select form-select-sm" name="area" id="f-area"></select></div>
+    <div class="col-md-3"><label class="form-label small mb-1">Date</label><input type="date" class="form-control form-control-sm" name="date" id="f-date"></div>
+    <div class="col-md-2 d-flex gap-2"><button class="btn btn-sm btn-navy flex-fill">Filter</button><a class="btn btn-sm btn-soft" href="{{ url_for('audit.index') }}">Clear</a></div>
+  </form></div></div>
+<div class="card-x"><div class="bd flush"><div class="tbl-wrap"><table class="tbl">
+  <thead><tr><th>Time</th><th>User</th><th>What</th><th>Details</th><th>IP</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div></div>
+<div class="d-flex justify-content-center gap-2 mt-3" id="pager"></div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const D = {{ data|tojson }};
+const $ = id => document.getElementById(id);
+const AREA_ICON = { auth: 'fa-key', students: 'fa-users', staff: 'fa-user-tie', gate: 'fa-door-open', meals: 'fa-utensils', billing: 'fa-scale-balanced',
+  service: 'fa-bowl-food', kitchen: 'fa-kitchen-set', routine: 'fa-calendar-week', complaints: 'fa-comment-dots', board: 'fa-bullhorn', notices: 'fa-paper-plane',
+  settings: 'fa-sliders', cameras: 'fa-camera', camsetup: 'fa-diagram-project', ai: 'fa-brain', perms: 'fa-user-lock', student: 'fa-user-graduate', api: 'fa-plug' };
+$('f-user').value = D.filters.user || ''; $('f-date').value = D.filters.date || '';
+$('f-area').innerHTML = '<option value="">All</option>' + D.areas.map(a => `<option ${a === D.filters.area ? 'selected' : ''}>${esc(a)}</option>`).join('');
+$('stats').innerHTML = [['fa-pen-to-square', 'Changes today', D.today.changes, '#fdf1c4', '#26262c'], ['fa-right-to-bracket', 'Sign-ins today', D.today.logins, '#dcfce7', '#166534'],
+  ['fa-user-xmark', 'Failed sign-ins today', D.today.failed, '#fee2e2', '#991b1b']].map(([ic, l, v, bg, fg]) =>
+  `<div class="col-md-4"><div class="stat"><div class="ic" style="background:${bg};color:${fg}"><i class="fa ${ic}"></i></div><div><div class="lbl">${l}</div><div class="val" style="color:${fg}">${v}</div></div></div></div>`).join('');
+$('rows').innerHTML = D.rows.map(r => `<tr>
+  <td class="small text-nowrap">${esc(r.time)}</td>
+  <td><b>${esc(r.user || '—')}</b><div class="small text-ink-3">${esc(r.role)}</div></td>
+  <td><i class="fa ${AREA_ICON[r.area] || 'fa-circle-dot'} text-ink-3 me-1"></i>${esc(r.action)}</td>
+  <td class="small text-ink-3">${esc(r.detail)}</td>
+  <td class="small mono">${esc(r.ip)}</td>
+  <td>${r.status >= 400 ? `<span class="b b-bad">${r.status}</span>` : '<span class="b b-ok">ok</span>'}</td></tr>`).join('')
+  || '<tr><td colspan="6"><div class="empty"><i class="fa fa-clock-rotate-left"></i><div class="fw-semibold">Nothing logged yet</div></div></td></tr>';
+const q = p => '?' + new URLSearchParams({ ...Object.fromEntries(Object.entries(D.filters).filter(([, v]) => v)), page: p }).toString();
+$('pager').innerHTML = D.pages > 1 ? `${D.page > 1 ? `<a class="btn btn-sm btn-soft" href="${q(D.page - 1)}">‹ Newer</a>` : ''}<span class="small text-ink-3 align-self-center">Page ${D.page} of ${D.pages}</span>${D.page < D.pages ? `<a class="btn btn-sm btn-soft" href="${q(D.page + 1)}">Older ›</a>` : ''}` : '';
+</script>
+{% endblock %}

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<meta name="theme-color" content="#26262c">
+<title>{% block title %}Home{% endblock %} · Smart Hall</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/techture_favicon_64.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<link href="{{ url_for('static', filename='css/app.css') }}?v=8" rel="stylesheet">
+{% block extra_css %}{% endblock %}
+</head>
+<body>
+{% from "_macros.html" import nav_link with context %}
+{% set r = current_user.role %}
+<div class="app">
+  <aside class="sidebar" aria-label="Main navigation">
+    <a class="brand" href="{{ url_for('main.index') }}">
+      <img src="{{ url_for('static', filename='img/techture_mark.png') }}" alt="Techture">
+      <span><b>Smart Hall</b><small>Gate · Dining · Residents</small></span>
+    </a>
+    <a class="side-user" href="{{ url_for('auth.account') }}">
+      <img class="av" src="{{ url_for('main.user_photo', user_id=current_user.id) }}" alt="">
+      <span class="who"><b>{{ current_user.full_name or current_user.username }}</b>
+        <small>{{ current_user.role_label }}{% if current_user.hall %} · {{ HALLS[current_user.hall].short }}{% endif %}</small></span>
+    </a>
+
+    <nav class="side-nav">
+    {% if r in ('student', 'teacher') %}
+      <div class="nav-title">My Hall</div>
+      {{ nav_link('student.dashboard', 'fa-calendar-check', 'Meal Planner') }}
+      {{ nav_link('student.history', 'fa-clock-rotate-left', 'Meal History') }}
+      <a href="{{ url_for('student.profile', _anchor='bill') }}"><i class="fa fa-receipt"></i> Meal Bill</a>
+      {{ nav_link('student.profile', 'fa-id-card', 'My Profile') }}
+      <div class="nav-title">Hall Office</div>
+      {{ nav_link('board.index', 'fa-bullhorn', 'Notice Board') }}
+      <a href="{{ url_for('complaints.mine') }}" class="{{ 'active' if request.endpoint in ('complaints.mine', 'complaints.detail') }}"><i class="fa fa-comment-dots"></i> Complaints</a>
+      {{ nav_link('notices.inbox', 'fa-bell', 'Inbox', unread_count) }}
+
+    {% else %}
+      {# staff: the menu follows the permissions the super admin set for this user level #}
+      {% if has_tasks or r == 'support' %}
+      <div class="nav-title">My Work</div>
+      <a href="{{ url_for('complaints.tasks') }}" class="{{ 'active' if request.endpoint == 'complaints.tasks' or (request.endpoint == 'complaints.detail' and not can('complaints')) }}"><i class="fa fa-screwdriver-wrench"></i> My Tasks{% if my_tasks %}<span class="pill">{{ my_tasks }}</span>{% endif %}</a>
+      {% endif %}
+      {% if can('dashboard') %}
+      <div class="nav-title">Overview</div>
+      {{ nav_link('main.dashboard', 'fa-gauge-high', 'Dashboard') }}
+      {% endif %}
+
+      {% if can('gate_console') or can('movement') or can('alerts') %}
+      <div class="nav-title">Gate · HallGuard</div>
+      {% for hid in perm_halls('gate_console', 1) %}
+        <a href="{{ url_for('gate.console', hall=hid) }}" class="{{ 'active' if request.endpoint=='gate.console' and request.view_args.hall==hid }}"><i class="fa {{ HALLS[hid].icon }}"></i> {{ HALLS[hid].short }} Gate</a>
+      {% endfor %}
+      {% if can('movement') %}{{ nav_link('gate.inside', 'fa-person-shelter', "Who's Inside") }}{{ nav_link('gate.logs', 'fa-list-ul', 'Movement Logs') }}{% endif %}
+      {% if can('alerts') %}{{ nav_link('gate.alerts', 'fa-triangle-exclamation', 'Alerts') }}{% endif %}
+      {% endif %}
+
+      {% if can('meals') or can('billing') or can('service') or can('kitchen') or can('routine') or can('dining_cams') %}
+      <div class="nav-title">Dining · SmartDine</div>
+      {% if can('meals') %}
+        {{ nav_link('meals.overview', 'fa-utensils', 'Meal Counts') }}
+        {{ nav_link('meals.report', 'fa-clipboard-list', 'Meal Report') }}
+        {{ nav_link('meals.monthly', 'fa-file-invoice', 'Monthly Statement') }}
+      {% endif %}
+      {% if can('billing') %}
+        {{ nav_link('billing.index', 'fa-scale-balanced', 'Meal Rate & Bazar') }}
+        {{ nav_link('billing.bills', 'fa-receipt', 'Meal Bills') }}
+      {% endif %}
+      {% if can('service') %}{{ nav_link('service.home', 'fa-bowl-food', 'Serve Meals') }}{% endif %}
+      {% if can('service') or can('dining_cams') %}
+        <a href="{{ url_for('counter.index') }}" class="{{ 'active' if request.endpoint == 'counter.index' }}"><i class="fa fa-display"></i> Counter Screens</a>
+        <a href="{{ url_for('counter.live') }}" class="{{ 'active' if request.endpoint == 'counter.live' }}"><i class="fa fa-tv"></i> Dining Live</a>
+      {% endif %}
+      {% if can('dining_cams') or can('meals') %}<a href="{{ url_for('counter.watch') }}" class="{{ 'active' if request.endpoint == 'counter.watch' }}"><i class="fa fa-user-xmark"></i> Dining Watch</a>{% endif %}
+      {% if can('kitchen') %}{{ nav_link('kitchen.dashboard', 'fa-kitchen-set', 'Kitchen & Menu') }}{% endif %}
+      {% set rh = perm_halls('routine', 1) %}
+      {% if rh %}<a href="{{ url_for('routine.edit', hall=rh[0]) }}" class="{{ 'active' if request.endpoint=='routine.edit' }}"><i class="fa fa-calendar-week"></i> Food Routine</a>{% endif %}
+      {% set dh = perm_halls('dining_cams', 1) %}
+      {% for hid in dh %}
+        <a href="{{ url_for('cameras.dining', hall=hid) }}" class="{{ 'active' if request.endpoint=='cameras.dining' and request.view_args.hall==hid }}"><i class="fa fa-video"></i> Dining Cams{% if dh|length > 1 %} · {{ HALLS[hid].prefix }}{% endif %}</a>
+      {% endfor %}
+      {% endif %}
+
+      {% if can('live_view') or can('cameras') or can('camera_setup') or can('ai_models') or can('ai_events') %}
+      <div class="nav-title">Cameras & AI</div>
+      {% if can('live_view') %}{{ nav_link('cameras.live', 'fa-tv', 'Camera Wall') }}{% endif %}
+      {% if can('ai_events') %}{{ nav_link('ai.events', 'fa-bolt', 'AI Events', open_ai_events) }}{% endif %}
+      {% if can('camera_setup') %}{{ nav_link('camsetup.index', 'fa-diagram-project', 'Camera Setup') }}{% endif %}
+      {% if can('cameras') %}{{ nav_link('cameras.config', 'fa-camera', 'Camera Config') }}{% endif %}
+      {% if can('ai_models') %}{{ nav_link('ai.models', 'fa-brain', 'AI Models') }}{% endif %}
+      {% endif %}
+
+      <div class="nav-title">Hall Office</div>
+      {% if can('complaints') %}<a href="{{ url_for('complaints.index') }}" class="{{ 'active' if request.endpoint in ('complaints.index', 'complaints.detail') }}"><i class="fa fa-comment-dots"></i> Complaints{% if open_complaints %}<span class="pill">{{ open_complaints }}</span>{% endif %}</a>
+      {{ nav_link('complaints.routing', 'fa-route', 'Complaint Routing') }}{% endif %}
+      <a href="{{ url_for('board.index') }}" class="{{ 'active' if request.endpoint in ('board.index', 'board.new', 'board.edit') }}"><i class="fa fa-bullhorn"></i> Notice Board</a>
+      {% if can('messages', 2) %}{{ nav_link('notices.compose', 'fa-paper-plane', 'Send Message') }}{% endif %}
+
+      {% if can('students') or can('teachers') %}
+      <div class="nav-title">Residents</div>
+      {% if can('students') %}
+      {{ nav_link('students.index', 'fa-users', 'Students') }}
+      {% if can('students', 2) %}
+        {{ nav_link('students.add', 'fa-user-plus', 'Add Student') }}
+        {{ nav_link('students.cards', 'fa-id-badge', 'Meal ID Cards') }}
+      {% endif %}
+      {% endif %}
+      {% if can('teachers') %}
+      {{ nav_link('teachers.index', 'fa-chalkboard-user', 'Teachers') }}
+      {% if can('teachers', 2) %}{{ nav_link('teachers.add', 'fa-user-plus', 'Add Teacher') }}{% endif %}
+      {% endif %}
+      {% endif %}
+
+      {% if can('staff') or can('settings') or can('audit') or r == 'superadmin' %}
+      <div class="nav-title">Administration</div>
+        {% if can('staff') %}{{ nav_link('staff.index', 'fa-user-tie', 'Staff & Users') }}{% endif %}
+        {% if r == 'superadmin' %}{{ nav_link('perms.index', 'fa-user-lock', 'Permissions') }}{% endif %}
+        {% if can('audit') %}{{ nav_link('audit.index', 'fa-clock-rotate-left', 'Activity Log') }}{% endif %}
+        {% if can('settings') %}{{ nav_link('settings.index', 'fa-sliders', 'System Settings') }}{% endif %}
+      {% endif %}
+      {{ nav_link('notices.inbox', 'fa-bell', 'Inbox', unread_count) }}
+    {% endif %}
+
+      <div class="nav-title">Account</div>
+      {{ nav_link('auth.change_password', 'fa-key', 'Change Password') }}
+      <a href="{{ url_for('auth.logout') }}"><i class="fa fa-right-from-bracket"></i> Sign out</a>
+    </nav>
+    <div class="side-foot">Smart Hall · Powered by Techture</div>
+  </aside>
+  <div class="backdrop"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="burger" aria-label="Menu"><i class="fa fa-bars"></i></button>
+      <div class="min-w-0">
+        <h1>{% block page_title %}{% endblock %}</h1>
+        <div class="sub">{% block page_sub %}{% endblock %}</div>
+      </div>
+      <div class="right">
+        {% if current_meal %}
+        <span class="live-pill b-{{ current_meal }}"><span class="pulse"></span>{{ MEALS[current_meal].label }} now</span>
+        {% endif %}
+        <span class="clock-chip hide-sm" data-clock></span>
+        <a class="icon-btn" href="{{ url_for('notices.inbox') }}" title="Inbox"><i class="fa fa-bell"></i>{% if unread_count %}<span class="dot"></span>{% endif %}</a>
+      </div>
+    </header>
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<div class="toast-zone">
+{% with msgs = get_flashed_messages(with_categories=true) %}
+  {% for cat, msg in msgs %}
+  <div class="tst {{ cat if cat in ('success','danger','warning','info') else 'info' }}">
+    <i class="fa {{ {'success':'fa-circle-check text-success','danger':'fa-circle-xmark text-danger','warning':'fa-triangle-exclamation text-warning'}.get(cat, 'fa-circle-info text-primary') }} mt-1"></i>
+    <div>{{ msg }}</div><button class="x" onclick="this.parentElement.remove()">&times;</button>
+  </div>
+  {% endfor %}
+{% endwith %}
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}?v=2"></script>
+<script>setTimeout(() => document.querySelectorAll('.toast-zone .tst').forEach(t => t.remove()), 7000);</script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hall_badge with context %}
+{% set cat = categories[c.category] if c.category in categories else None %}
+{% block title %}{{ c.ticket }}{% endblock %}
+{% block page_title %}{{ c.ticket }} · {{ c.subject }}{% endblock %}
+{% block page_sub %}{{ (cat.emoji ~ ' ' ~ cat.label) if cat else c.category }} · submitted {{ c.created_at|dt }} ({{ c.created_at|ago }}){% endblock %}
+{% block content %}
+{% set st = statuses[c.status] %}
+<div class="mb-3"><a href="{{ url_for('complaints.mine') if current_user.is_resident else (url_for('complaints.index') if can('complaints') else url_for('complaints.tasks')) }}" class="small text-decoration-none"><i class="fa fa-arrow-left me-1"></i>{{ 'My complaints' if current_user.is_resident else ('All complaints' if can('complaints') else 'My tasks') }}</a></div>
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card-x mb-4">
+      <div class="hd"><span class="b {{ st.badge }}" style="font-size:.82rem"><i class="fa {{ st.icon }}"></i>{{ st.label }}</span>
+        <span class="b {{ priorities[c.priority].badge }}">{{ priorities[c.priority].label }} priority</span>
+        <span class="ms-auto">{{ hall_badge(c.hall) }}</span></div>
+      <div class="bd">
+        {% if not current_user.is_resident and c.student %}
+        {% set sp = c.student.student %}
+        <div class="person mb-3">
+          <img class="av" src="{{ url_for('main.user_photo', user_id=c.user_id) }}" alt="">
+          <div class="min-w-0"><div class="nm">{% if sp and (can('students') or can('teachers')) %}<a class="text-reset" href="{{ url_for('students.detail', pid=sp.id) }}">{{ c.student.full_name }}</a>{% else %}{{ c.student.full_name }}{% endif %}
+              {% if c.student.is_teacher %}<span class="b b-gold">Teacher{% if c.student.designation %} · {{ c.student.designation }}{% endif %}</span>{% endif %}</div>
+            <div class="meta">{% if sp %}{{ sp.student_id }} · Room {{ sp.room_no or '—' }} · {% endif %}{% if c.student.phone %}<a href="tel:{{ c.student.phone }}"><i class="fa fa-phone me-1"></i>{{ c.student.phone }}</a>{% else %}no phone{% endif %}</div></div>
+        </div>
+        {% endif %}
+        <dl class="kv mb-3">
+          <dt>Category</dt><dd>{{ (cat.emoji ~ ' ' ~ cat.label) if cat else c.category }}</dd>
+          <dt>Location</dt><dd>{{ c.location or '—' }}</dd>
+          <dt>{{ 'Solved by' if c.status == 'resolved' and c.handler else 'Goes to' }}</dt>
+          <dd>{% if c.status == 'resolved' and c.handler %}{{ c.handler.full_name }}{% if c.handler.designation %} · {{ c.handler.designation }}{% endif %}
+            {% elif team %}{% for u in team %}<span class="chip-user"><img src="{{ url_for('main.user_photo', user_id=u.id) }}" alt="">{{ u.full_name }}{% if u.designation %} <span class="text-ink-3 fw-normal">· {{ u.designation }}</span>{% endif %}</span>{% endfor %}
+              {% if c.assigned_to %}<div class="small text-ink-3">picked by the hall office</div>{% endif %}
+            {% else %}<span class="b b-warn"><i class="fa fa-building-columns"></i>Hall office</span>{% endif %}</dd>
+          {% if c.resolved_at %}<dt>Solved</dt><dd>{{ c.resolved_at|dt }}</dd>{% endif %}
+        </dl>
+        <div style="white-space:pre-line">{{ c.description }}</div>
+        {% if photos.report %}
+        <div class="small text-ink-3 mt-3 mb-1">Photos from {{ 'you' if is_owner else 'the resident' }}</div>
+        <div class="thumbs lg">{% for ph in photos.report %}<a href="{{ ph.url }}" target="_blank"><img src="{{ ph.url }}" alt="Complaint photo {{ loop.index }}"></a>{% endfor %}</div>
+        {% endif %}
+        {% if photos.fix %}
+        <div class="small text-success mt-3 mb-1"><i class="fa fa-circle-check me-1"></i>After the work</div>
+        <div class="thumbs lg">{% for ph in photos.fix %}<a href="{{ ph.url }}" target="_blank"><img src="{{ ph.url }}" alt="After the work {{ loop.index }}"></a>{% endfor %}</div>
+        {% endif %}
+      </div>
+    </div>
+    {% if c.admin_note %}
+    <div class="tip mb-4"><b><i class="fa fa-reply me-1"></i>{{ 'Note' if not c.handler else c.handler.full_name }}:</b> <span style="white-space:pre-line">{{ c.admin_note }}</span></div>
+    {% endif %}
+    {% if can_reopen %}
+    <div class="card-x">
+      <div class="hd"><i class="fa fa-rotate-left text-ink-3"></i><h2>Still not fixed?</h2></div>
+      <div class="bd">
+        <form method="POST" action="{{ url_for('complaints.reopen', cid=c.id) }}" class="row g-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="col-12"><textarea name="note" class="form-control" rows="2" placeholder="What is still wrong?"></textarea></div>
+          <div class="col-12"><button class="btn btn-soft"><i class="fa fa-rotate-left me-1"></i>Reopen complaint</button></div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  <div class="col-lg-5">
+    {% if can_solve %}
+    <div class="card-x mb-4">
+      <div class="hd"><i class="fa fa-screwdriver-wrench text-ink-3"></i><h2>{{ 'Solve it' if c.is_open else 'Add a note' }}</h2></div>
+      <div class="bd">
+        <form method="POST" action="{{ url_for('complaints.task_update', cid=c.id) }}" enctype="multipart/form-data" class="row g-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if c.is_open %}
+          <div class="col-12"><div class="seg w-100">
+            <label class="seg-opt"><input type="radio" name="status" value="in_progress" {{ 'checked' if c.status != 'resolved' }}><span><i class="fa fa-person-running me-1"></i>Working on it</span></label>
+            <label class="seg-opt"><input type="radio" name="status" value="resolved"><span><i class="fa fa-circle-check me-1"></i>Solved ✓</span></label>
+          </div></div>
+          {% else %}<input type="hidden" name="status" value="{{ c.status }}">{% endif %}
+          <div class="col-12"><label class="form-label">Note to {{ c.student.full_name if c.student else 'the resident' }} <span class="text-ink-3 fw-normal">(optional)</span></label>
+            <textarea name="note" class="form-control" rows="3" placeholder="e.g. Replaced the switch. Coming at 11 AM tomorrow."></textarea></div>
+          <div class="col-12"><label class="form-label">Photo after the work <span class="text-ink-3 fw-normal">(optional, up to {{ max_photos }})</span></label>
+            <input type="file" name="photos" accept="image/*" multiple class="form-control"></div>
+          <div class="col-12"><button class="btn btn-success"><i class="fa fa-paper-plane me-1"></i>Save &amp; notify</button></div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+    {% if can_write %}
+    <div class="card-x mb-4">
+      <div class="hd"><i class="fa fa-user-shield text-ink-3"></i><h2>Hall office</h2></div>
+      <div class="bd">
+        <form method="POST" action="{{ url_for('complaints.update', cid=c.id) }}" class="row g-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="col-12"><label class="form-label">Status</label>
+            <div class="seg w-100">{% for k, v in statuses.items() %}
+              <label class="seg-opt"><input type="radio" name="status" value="{{ k }}" {{ 'checked' if c.status==k }}><span><i class="fa {{ v.icon }} me-1"></i>{{ v.label }}</span></label>
+            {% endfor %}</div></div>
+          <div class="col-sm-6"><label class="form-label">Category</label>
+            <select name="category" class="form-select">
+              {% for k in form_categories %}<option value="{{ k }}" {{ 'selected' if c.category==k }}>{{ categories[k].emoji }} {{ categories[k].label }}</option>{% endfor %}
+              {% if cat and cat.legacy %}<option value="{{ c.category }}" selected>{{ cat.label }} (old)</option>{% endif %}
+            </select></div>
+          <div class="col-sm-6"><label class="form-label">Priority</label>
+            <select name="priority" class="form-select">{% for k, v in priorities.items() %}<option value="{{ k }}" {{ 'selected' if c.priority==k }}>{{ v.label }}</option>{% endfor %}</select></div>
+          <div class="col-12"><label class="form-label">Give it to</label>
+            <select name="assigned_to" class="form-select">
+              <option value="">Everyone who solves {{ cat.label if cat else 'the category' }}</option>
+              {% for u in candidates %}<option value="{{ u.id }}" {{ 'selected' if c.assigned_to == u.id }}>{{ u.full_name }} · {{ u.designation or u.role_label }}</option>{% endfor %}
+            </select></div>
+          <div class="col-12"><label class="form-label">Reply to {{ 'the teacher' if c.student and c.student.is_teacher else 'the student' }} <span class="text-ink-3 fw-normal">(optional)</span></label>
+            <textarea name="note" class="form-control" rows="3" placeholder="e.g. The electrician will visit tomorrow at 11 AM."></textarea></div>
+          <div class="col-12"><button class="btn btn-navy"><i class="fa fa-save me-1"></i>Save &amp; notify</button></div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+    <div class="card-x">
+      <div class="hd"><i class="fa fa-timeline text-ink-3"></i><h2>Timeline</h2></div>
+      <div class="bd">
+        <div class="tl">
+        {% for u in c.updates|reverse %}
+          <div class="tl-item">
+            <span class="tl-dot {{ statuses[u.status].badge if u.status in statuses else 'b-mute' }}"></span>
+            <div class="small">
+              {% if u.status %}<b>{{ statuses[u.status].label }}</b>{% else %}<b>Note</b>{% endif %}
+              <span class="text-ink-3">· {{ u.created_at|dt }}{% if u.by %} · {{ u.by.full_name }}{% if u.by.designation %} ({{ u.by.designation }}){% endif %}{% endif %}</span>
+              {% if u.note %}<div class="text-ink-2" style="white-space:pre-line">{{ u.note }}</div>{% endif %}
+            </div>
+          </div>
+        {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hall_badge, empty, hall_select with context %}
+{% block title %}Complaints{% endblock %}
+{% block page_title %}Complaints{% endblock %}
+{% block page_sub %}{{ rows|length }} shown · from students and teachers · every category goes to the people who solve it{% endblock %}
+{% block content %}
+{% set open_n = (counts.get('pending', 0) + counts.get('in_progress', 0)) %}
+<div class="row g-3 mb-3">
+  {% for k, v in COMPLAINT_STATUS.items() %}
+  <div class="col-6 col-xl-3"><a class="stat text-decoration-none" href="{{ url_for('complaints.index', status=k, hall=hall_filter or None, category=f.category or None) }}">
+    <div class="ic {{ v.badge }}"><i class="fa {{ v.icon }}"></i></div>
+    <div><div class="lbl">{{ v.label }}</div><div class="val text-reset">{{ counts.get(k, 0) }}</div></div></a></div>
+  {% endfor %}
+</div>
+
+<div class="card-x mb-3">
+  <div class="hd"><i class="fa fa-table-cells-large text-ink-3"></i><h2>By category</h2>
+    <span class="small text-ink-3 ms-2">open · solved · who solves it</span>
+    <div class="actions">{% if f.category %}<a href="{{ url_for('complaints.index', status=f.status, hall=hall_filter or None, who=f.who or None) }}" class="btn btn-sm btn-soft"><i class="fa fa-xmark me-1"></i>All categories</a>{% endif %}
+      <a href="{{ url_for('complaints.routing', hall=hall_filter or None) }}" class="btn btn-sm btn-soft"><i class="fa fa-route me-1"></i>Routing</a></div></div>
+  <div class="bd">
+    <div class="board">
+    {% for t in board %}
+      <a class="board-tile {{ 'sel' if f.category == t.key }}" href="{{ url_for('complaints.index', category=t.key, status=f.status, hall=hall_filter or None, who=f.who or None) }}">
+        <div class="top"><span class="em">{{ t.emoji }}</span><span class="text-truncate">{{ t.label }}</span></div>
+        <div class="nums"><span><b class="{{ 'text-warning' if t.open }}">{{ t.open }}</b> open</span><span><b class="{{ 'text-success' if t.solved }}">{{ t.solved }}</b> solved</span></div>
+        {% if t.people %}<div class="who"><i class="fa fa-user-gear me-1"></i>{% for p in t.people %}{{ p.name }}{% if not hall_filter and current_user.readable_halls|length > 1 %} ({{ HALLS[p.hall].prefix }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</div>
+        {% elif t.legacy %}<div class="who text-ink-3">older category</div>
+        {% else %}<div class="who none"><i class="fa fa-building-columns me-1"></i>hall office</div>{% endif %}
+      </a>
+    {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card-x mb-3"><div class="bd">
+  <form class="filters" method="GET">
+    <div style="flex:1;min-width:200px"><label class="form-label">Search</label>
+      <input name="q" value="{{ f.q }}" class="form-control" placeholder="Subject, name, ID, room…"></div>
+    <div><label class="form-label">Status</label><select name="status" class="form-select">
+      <option value="open" {{ 'selected' if f.status=='open' }}>Open ({{ open_n }})</option>
+      {% for k, v in COMPLAINT_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if f.status==k }}>{{ v.label }}</option>{% endfor %}
+      <option value="all" {{ 'selected' if f.status=='all' }}>All</option></select></div>
+    <div><label class="form-label">Category</label><select name="category" class="form-select"><option value="">All</option>
+      {% for k, v in categories.items() %}{% if not v.legacy or f.category == k %}<option value="{{ k }}" {{ 'selected' if f.category==k }}>{{ v.emoji }} {{ v.label }}</option>{% endif %}{% endfor %}</select></div>
+    <div><label class="form-label">From</label><select name="who" class="form-select">
+      <option value="">Everyone</option><option value="student" {{ 'selected' if f.who=='student' }}>Students</option><option value="teacher" {{ 'selected' if f.who=='teacher' }}>Teachers</option></select></div>
+    {{ hall_select('hall', hall_filter) }}
+    <div style="min-width:auto"><button class="btn btn-navy"><i class="fa fa-filter me-1"></i>Filter</button></div>
+    <div style="min-width:auto" class="ms-auto"><a class="btn btn-soft" href="{{ url_for('complaints.export', **request.args) }}"><i class="fa fa-file-excel me-1"></i>Export to Excel (CSV)</a></div>
+  </form>
+</div></div>
+
+<div class="card-x"><div class="bd flush">
+  {% if rows %}
+  <div class="tbl-wrap"><table class="tbl sheet">
+    <thead><tr><th>Ticket</th><th>Status</th><th>Complaint</th><th>From</th>{% if not hall_filter and current_user.readable_halls|length > 1 %}<th>Hall</th>{% endif %}
+      <th>Solved by</th><th>Priority</th><th>Submitted</th><th>Last update</th></tr></thead>
+    <tbody>
+    {% for c in rows %}{% set sp = c.student.student if c.student else None %}{% set overdue = c.status == 'pending' and c.created_at < overdue_before %}
+    {% set cat = categories[c.category] if c.category in categories else None %}
+    <tr class="{{ 'row-overdue' if overdue }}">
+      <td class="text-nowrap"><a href="{{ url_for('complaints.detail', cid=c.id) }}" class="fw-semibold">{{ c.ticket }}</a></td>
+      <td class="text-nowrap">
+        {% if current_user.can_write_hall(c.hall) %}
+        <form method="POST" action="{{ url_for('complaints.update', cid=c.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+          <input type="hidden" name="priority" value="{{ c.priority }}">
+          <select name="status" class="form-select form-select-sm status-sel s-{{ c.status }}" onchange="this.form.submit()" aria-label="Status of {{ c.ticket }}">
+            {% for k, v in COMPLAINT_STATUS.items() %}<option value="{{ k }}" {{ 'selected' if c.status==k }}>{{ v.label }}</option>{% endfor %}
+          </select></form>
+        {% else %}{% set st = COMPLAINT_STATUS[c.status] %}<span class="b {{ st.badge }}"><i class="fa {{ st.icon }}"></i>{{ st.label }}</span>{% endif %}
+      </td>
+      <td style="min-width:240px;max-width:360px"><a href="{{ url_for('complaints.detail', cid=c.id) }}" class="text-reset text-decoration-none fw-semibold">{{ cat.emoji if cat else '' }} {{ c.subject }}</a>
+        {% if c.photo_count %} <span class="text-ink-3 small" title="Photos"><i class="fa fa-image"></i> {{ c.photo_count }}</span>{% endif %}
+        <div class="small text-ink-3 text-truncate">{{ cat.label if cat else c.category }}{% if c.location %} · {{ c.location }}{% endif %} · {{ c.description }}</div></td>
+      <td>{% if c.student %}<div class="person"><img class="av av-sm" loading="lazy" src="{{ url_for('main.user_photo', user_id=c.user_id) }}" alt="">
+        <div class="min-w-0"><div class="nm text-truncate" style="max-width:170px">{{ c.student.full_name }}</div>
+          <div class="meta">{% if c.student.is_teacher %}<span class="b b-gold" style="font-size:.66rem">Teacher</span> {% endif %}{{ sp.student_id if sp }}{% if sp and sp.room_no %} · R{{ sp.room_no }}{% endif %}</div></div></div>{% endif %}</td>
+      {% if not hall_filter and current_user.readable_halls|length > 1 %}<td>{{ hall_badge(c.hall) }}</td>{% endif %}
+      <td class="small" style="max-width:180px">
+        {% if c.status == 'resolved' and c.handler %}<span class="text-success"><i class="fa fa-circle-check me-1"></i>{{ c.handler.full_name }}</span>
+        {% elif solvers[c.id] %}{% if c.assigned_to %}<i class="fa fa-user-check text-ink-3 me-1" title="Assigned"></i>{% endif %}{{ solvers[c.id] }}
+        {% else %}<span class="text-warning-emphasis"><i class="fa fa-building-columns me-1"></i>Hall office</span>{% endif %}</td>
+      <td><span class="b {{ COMPLAINT_PRIORITY[c.priority].badge }}">{{ COMPLAINT_PRIORITY[c.priority].label }}</span></td>
+      <td class="text-nowrap small">{{ c.created_at.strftime('%d %b %Y') }}<div class="text-ink-3">{{ c.created_at|ago }}{% if overdue %} · <b class="text-danger">overdue</b>{% endif %}</div></td>
+      <td class="small text-ink-3 text-nowrap">{{ c.updated_at|ago }}{% if c.handler %}<div>{{ c.handler.full_name }}</div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}{{ empty('fa-circle-check', 'No complaints here', 'Nothing matches these filters.') }}{% endif %}
+</div></div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "auth/_auth.html" %}
+{% block title %}Forgot password{% endblock %}
+{% block card %}
+      <h2>Forgot password?</h2>
+      <div class="sub">We send a 6-digit code to the e-mail or mobile number saved on your account.</div>
+      {% include "auth/_flashes.html" %}
+      <form method="POST" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label" for="username">Username</label>
+        <div class="auth-field mb-3"><i class="fa fa-user"></i>
+          <input type="text" name="username" id="username" class="form-control" value="{{ form.get('username', '') }}" required maxlength="60"
+                 autocapitalize="none" placeholder="Student ID, meal ID or username" autofocus></div>
+        {% set ch = form.get('channel', 'email' if email_on else 'sms') %}
+        <label class="form-label">Send the code by</label>
+        <div class="auth-seg mb-3" role="radiogroup">
+          <input type="radio" name="channel" id="chEmail" value="email" {{ 'checked' if ch == 'email' }} {{ 'disabled' if not email_on }}>
+          <label for="chEmail"><i class="fa fa-envelope"></i> E-mail</label>
+          <input type="radio" name="channel" id="chSms" value="sms" {{ 'checked' if ch == 'sms' }} {{ 'disabled' if not sms_on }}>
+          <label for="chSms"><i class="fa fa-comment-sms"></i> SMS</label>
+        </div>
+        {% if not email_on and not sms_on %}
+        <div class="alert alert-warning py-2 small">Code delivery is not set up on this server yet. Please contact the hall office.</div>
+        {% endif %}
+        <div class="auth-note"><i class="fa fa-shield-halved"></i>
+          <div>Only registered accounts can reset their password. The code is valid for 10 minutes.</div></div>
+        <button class="btn btn-signin w-100 mt-3" {{ 'disabled' if not email_on and not sms_on }}><i class="fa fa-paper-plane me-2"></i>Send code</button>
+      </form>
+      <div class="auth-back"><a class="auth-link" href="{{ url_for('auth.login') }}"><i class="fa fa-arrow-left me-1"></i>Back to sign in</a></div>
+{% endblock %}

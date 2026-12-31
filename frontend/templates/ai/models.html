@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}AI Models{% endblock %}
+{% block page_title %}AI model library{% endblock %}
+{% block page_sub %}Upload your trained models (eating, phone, smoking, crowd …), test them on a picture, then choose their cameras in Camera Setup{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3" id="stats"></div>
+
+<div class="row g-4">
+  <div class="col-xl-8">
+    <div id="list"></div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card-x mb-4" id="uploadCard">
+      <div class="hd"><i class="fa fa-cloud-arrow-up text-primary"></i><h2>Add a model</h2></div>
+      <div class="bd">
+        <div class="drop mb-3" id="drop" style="cursor:pointer"><i class="fa fa-file-arrow-up fa-2x text-ink-3"></i>
+          <div class="fw-semibold mt-2" id="dropTxt">Drop a .dxnn or .onnx file here, or click</div>
+          <div class="small text-ink-3">.dxnn runs on the DeepX NPU · .onnx runs on the CPU · up to {{ data.max_mb }} MB</div></div>
+        <input type="file" id="file" accept=".dxnn,.onnx" hidden>
+        <div class="progress mb-3" style="height:8px" hidden id="prog"><div class="progress-bar" id="progBar" style="width:0%"></div></div>
+        <div id="filesFound"></div>
+        <div id="addForm" hidden>
+          <div class="small mb-2" id="peek"></div>
+          <label class="form-label">Name</label><input class="form-control mb-2" id="a-name" maxlength="80" placeholder="e.g. Eating detector v1">
+          <label class="form-label">What does it do?</label>
+          <select class="form-select mb-2" id="a-task"><option value="detect">Detection — finds objects / actions with boxes</option><option value="classify">Classification — one label for the whole picture</option></select>
+          <label class="form-label">Class names <span class="text-ink-3 fw-normal">(one per line, in training order)</span></label>
+          <textarea class="form-control mono mb-1" id="a-labels" rows="5" placeholder="eating&#10;not_eating"></textarea>
+          <div class="small text-ink-3 mb-2">Paste the <span class="mono">names:</span> part of data.yaml — any format works.</div>
+          <div class="row g-2">
+            <div class="col-6"><label class="form-label">Default confidence</label><input type="number" class="form-control" id="a-thr" min="0.05" max="0.99" step="0.05" value="0.45"></div>
+            <div class="col-6"><label class="form-label">Output format</label><select class="form-select" id="a-fmt">
+              <option value="auto">Auto-detect</option><option value="yolov8">YOLOv8 / v11</option><option value="yolov5">YOLOv5 / v7</option><option value="end2end">End-to-end (v10, YOLO26)</option></select></div>
+          </div>
+          <label class="form-label mt-2">Notes</label><input class="form-control mb-3" id="a-notes" maxlength="300" placeholder="Training data, accuracy, date …">
+          <button class="btn btn-navy w-100" onclick="addModel()"><i class="fa fa-plus me-1"></i>Add to library</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-x"><div class="hd"><i class="fa fa-graduation-cap text-ink-3"></i><h2>Train → export → use</h2></div>
+      <div class="bd small text-ink-2">
+        <ol class="ps-3 mb-2">
+          <li class="mb-1">Train a YOLO model on your pictures (e.g. Ultralytics: classes <i>eating</i>, <i>not_eating</i>).</li>
+          <li class="mb-1">Export to ONNX: <span class="mono">yolo export model=best.pt format=onnx imgsz=640</span></li>
+          <li class="mb-1">For the NPU, compile the ONNX with DeepX DX-COM to <span class="mono">.dxnn</span> (float output, input 640×640 RGB).</li>
+          <li class="mb-1">Upload it here, press <b>Test</b> with a picture, then turn it on for cameras in <a href="{{ url_for('camsetup.index') }}">Camera Setup</a>.</li>
+        </ol>
+        <div class="text-ink-3">Supported outputs: YOLOv5/v7, YOLOv8/v11/v12, end-to-end (YOLOv10, YOLO26) and classifiers. Engines here: <span id="backs"></span>.</div>
+      </div></div>
+  </div>
+</div>
+
+<!-- test -->
+<div class="modal fade" id="testModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content" style="border-radius:16px">
+    <div class="modal-header"><h5 class="modal-title" id="testTitle">Test model</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <div class="d-flex flex-wrap gap-2 align-items-end mb-3">
+        <div><label class="form-label small mb-1">Picture</label><input type="file" class="form-control" id="t-img" accept="image/*"></div>
+        <div style="width:200px"><label class="form-label small mb-1">Confidence ≥ <b id="t-thr-v"></b></label><input type="range" class="form-range" id="t-thr" min="0.05" max="0.95" step="0.05"></div>
+        <button class="btn btn-navy" onclick="runTest()"><i class="fa fa-play me-1"></i>Run</button>
+        <span class="small text-ink-3" id="t-info"></span>
+      </div>
+      <div class="row g-3"><div class="col-lg-8"><img id="t-out" alt="" style="width:100%;border-radius:12px;display:none"></div>
+        <div class="col-lg-4"><div id="t-list" class="small"></div></div></div>
+    </div>
+  </div></div>
+</div>
+
+<!-- edit -->
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content" style="border-radius:16px">
+    <div class="modal-header"><h5 class="modal-title">Edit model</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <label class="form-label">Name</label><input class="form-control mb-2" id="e-name" maxlength="80">
+      <div id="e-custom">
+        <label class="form-label">Class names</label><textarea class="form-control mono mb-2" id="e-labels" rows="6"></textarea>
+        <div class="row g-2"><div class="col-6"><label class="form-label">Default confidence</label><input type="number" class="form-control" id="e-thr" min="0.05" max="0.99" step="0.05"></div>
+          <div class="col-6"><label class="form-label">Output format</label><select class="form-select" id="e-fmt"><option value="auto">Auto-detect</option><option value="yolov8">YOLOv8 / v11</option><option value="yolov5">YOLOv5 / v7</option><option value="end2end">End-to-end</option><option value="classify">Classification</option></select></div></div>
+      </div>
+      <label class="form-label mt-2">Notes</label><textarea class="form-control" id="e-notes" rows="2" maxlength="500"></textarea>
+    </div>
+    <div class="modal-footer"><button class="btn btn-soft" data-bs-dismiss="modal">Cancel</button><button class="btn btn-navy" onclick="saveEdit()"><i class="fa fa-save me-1"></i>Save</button></div>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.drop { border: 2px dashed #d3d2d8; border-radius: 14px; padding: 22px 12px; text-align: center; background: #fafafb; }
+.drop.over { border-color: var(--navy-600); background: #fff6d1; }
+.mcard { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 14px; }
+.mcard .ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 1.2rem; flex: 0 0 46px; }
+.mcard.off { opacity: .65; }
+.lbls { display: flex; flex-wrap: wrap; gap: 4px; }
+.lbls span { background: #f0eff2; border-radius: 20px; padding: 1px 9px; font-size: .72rem; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const D = {{ data|tojson }};
+const $ = id => document.getElementById(id);
+let uploaded = null, testing = null, editing = null, testModal = null, editModal = null;
+const mb = n => n ? (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB' : '';
+
+function stats() {
+  const cust = D.models.filter(m => !m.builtin);
+  const items = [['fa-brain', 'Models', D.models.length, '#fee2e2', '#991b1b'], ['fa-microchip', 'On the NPU', cust.filter(m => m.backend === 'npu').length, '#fdf1c4', '#26262c'],
+                 ['fa-server', 'On the CPU', cust.filter(m => m.backend === 'cpu').length, '#efeef1', '#55555f'],
+                 ['fa-video', 'Cameras using AI', new Set(cust.flatMap(m => Array(m.cameras).fill(m.id))).size ? cust.reduce((a, m) => a + m.cameras, 0) : 0, '#dcfce7', '#166534']];
+  $('stats').innerHTML = items.map(([ic, l, v, bg, fg]) => `<div class="col-6 col-md-3"><div class="stat"><div class="ic" style="background:${bg};color:${fg}"><i class="fa ${ic}"></i></div>
+    <div><div class="lbl">${l}</div><div class="val" style="color:${fg}">${v}</div></div></div></div>`).join('');
+  $('backs').textContent = D.backends.map(b => b === 'npu' ? 'DeepX NPU (.dxnn)' : 'CPU / ONNX Runtime (.onnx)').join(', ') || 'none';
+}
+
+function list() {
+  $('list').innerHTML = D.models.map(m => {
+    const ic = m.builtin ? ['fa-face-smile', '#fdf1c4', '#26262c'] : m.task === 'classify' ? ['fa-tags', '#fff4e0', '#d97706'] : ['fa-object-group', '#fee2e2', '#991b1b'];
+    let state = '';
+    if (!m.builtin) {
+      if (m.file_found === false) state = '<span class="b b-bad"><i class="fa fa-file-circle-xmark"></i>file missing</span>';
+      else if (m.error) state = `<span class="b b-bad" title="${esc(m.error)}"><i class="fa fa-triangle-exclamation"></i>${esc(m.error).slice(0, 70)}</span>`;
+      else if (m.loaded) state = `<span class="b b-ok"><i class="fa fa-circle-check"></i>loaded</span>`;
+      else state = '<span class="b b-mute">not loaded yet</span>';
+    }
+    return `<div class="mcard ${m.enabled ? '' : 'off'}">
+      <div class="d-flex gap-3 align-items-start">
+        <div class="ic" style="background:${ic[1]};color:${ic[2]}"><i class="fa ${ic[0]}"></i></div>
+        <div class="min-w-0 flex-fill">
+          <div class="d-flex flex-wrap gap-2 align-items-center"><b class="display" style="font-size:1.02rem">${esc(m.name)}</b>
+            ${m.builtin ? '<span class="b b-navy">built-in · NPU</span>' : `<span class="b ${m.backend === 'npu' ? 'b-navy' : 'b-mute'}">${m.backend === 'npu' ? 'NPU' : 'CPU'}</span><span class="b b-mute">${m.task === 'classify' ? 'classification' : 'detection'}</span>`}
+            ${m.enabled ? '' : '<span class="b b-warn">switched off</span>'} ${state}</div>
+          <div class="small text-ink-3 mt-1">${m.builtin ? 'Gate, dining and monitor cameras use it for student identities.' : `${esc(m.file)} · ${mb(m.file_size)} · confidence ≥ ${Number(m.threshold).toFixed(2)} · ${m.cameras} camera${m.cameras === 1 ? '' : 's'}`}</div>
+          ${m.output ? `<div class="small text-ink-3">Output ${esc(m.output)} · ${esc(m.summary || '')}</div>` : ''}
+          ${m.notes ? `<div class="small mt-1">${esc(m.notes)}</div>` : ''}
+          ${m.labels.length ? `<div class="lbls mt-2">${m.labels.slice(0, 40).map(l => `<span>${esc(l)}</span>`).join('')}${m.labels.length > 40 ? `<span>+${m.labels.length - 40}</span>` : ''}</div>` : ''}
+        </div>
+        <div class="d-flex flex-column gap-1">
+          ${m.builtin ? '' : `<button class="btn btn-sm btn-navy" onclick="openTest(${m.id})"><i class="fa fa-flask me-1"></i>Test</button>`}
+          ${D.editor ? `<button class="btn btn-sm btn-soft" onclick="openEdit(${m.id})"><i class="fa fa-pen me-1"></i>Edit</button>` : ''}
+          ${D.editor && !m.builtin ? `<button class="btn btn-sm btn-soft" onclick="toggle(${m.id})">${m.enabled ? '<i class="fa fa-pause me-1"></i>Switch off' : '<i class="fa fa-play me-1"></i>Switch on'}</button>
+             <button class="btn btn-sm btn-outline-danger" onclick="del(${m.id})"><i class="fa fa-trash me-1"></i>Delete</button>` : ''}
+        </div>
+      </div></div>`;
+  }).join('');
+  $('filesFound').innerHTML = D.editor && D.files.length ? `<div class="small mb-3"><div class="text-ink-3 mb-1">Files in the models folder, not in the library yet:</div>
+    ${D.files.map(f => `<div class="d-flex align-items-center gap-2 mb-1"><i class="fa fa-file text-ink-3"></i><span class="mono text-truncate">${esc(f)}</span>
+      <button class="btn btn-sm btn-soft ms-auto py-0" onclick='useFile(${JSON.stringify(f)})'>Use</button></div>`).join('')}</div>` : '';
+}
+
+// ── upload in 8 MB pieces (no big request for the server to hold) ──
+const drop = $('drop'), input = $('file');
+drop.onclick = () => input.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); };
+input.onchange = () => input.files[0] && upload(input.files[0]);
+
+async function upload(f) {
+  if (!/\.(dxnn|onnx)$/i.test(f.name)) { toast('Only .dxnn and .onnx files.', 'warning'); return; }
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  const CH = 8 * 1024 * 1024;
+  $('prog').hidden = false; $('dropTxt').textContent = `Uploading ${f.name}…`;
+  for (let off = 0; off < f.size || off === 0; off += CH) {
+    const fd = new FormData();
+    fd.append('upload_id', id); fd.append('offset', off); fd.append('name', f.name); fd.append('last', off + CH >= f.size ? '1' : '0');
+    fd.append('chunk', f.slice(off, off + CH), 'chunk');
+    let r;
+    try { r = await fetch('{{ url_for("ai.upload") }}', { method: 'POST', body: fd, headers: { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content } }).then(x => x.json()); }
+    catch (e) { r = { ok: false, msg: 'Network error' }; }
+    if (!r.ok) { toast(r.msg || 'Upload failed', 'danger'); $('prog').hidden = true; $('dropTxt').textContent = 'Drop a .dxnn or .onnx file here, or click'; return; }
+    $('progBar').style.width = Math.min(100, Math.round((off + CH) / Math.max(f.size, 1) * 100)) + '%';
+    if (r.done) { showForm(r.file, f.name, r.peek); break; }
+    if (f.size === 0) break;
+  }
+}
+
+function showForm(file, original, peek) {
+  uploaded = file;
+  $('prog').hidden = true; $('dropTxt').textContent = `✓ ${original}`;
+  $('addForm').hidden = false;
+  $('a-name').value = original.replace(/\.(dxnn|onnx)$/i, '').replace(/[_-]+/g, ' ');
+  $('peek').innerHTML = peek && peek.ok ? `<span class="text-success"><i class="fa fa-circle-check"></i> Model opens: ${esc(peek.summary)}</span>${peek.output ? `<br><span class="text-ink-3">${esc(peek.output)}</span>` : ''}`
+    : peek ? `<span class="text-danger"><i class="fa fa-triangle-exclamation"></i> ${esc(peek.error || 'Could not open the model')}</span>` : '';
+  if (peek && peek.labels && peek.labels.length) $('a-labels').value = peek.labels.join('\n');
+}
+function useFile(f) { showForm(f, f, null); }
+
+async function addModel() {
+  if (!uploaded) return;
+  const r = await api('{{ url_for("ai.add") }}', { method: 'POST', body: { file: uploaded, name: $('a-name').value, task: $('a-task').value, labels: $('a-labels').value,
+    threshold: +$('a-thr').value, format: $('a-task').value === 'classify' ? 'classify' : $('a-fmt').value, notes: $('a-notes').value } });
+  if (!r.ok) { toast(r.msg || 'Could not add', 'danger'); return; }
+  D.models.push(r.model); D.files = D.files.filter(x => x !== uploaded); uploaded = null;
+  $('addForm').hidden = true; $('dropTxt').textContent = 'Drop a .dxnn or .onnx file here, or click';
+  stats(); list();
+  toast(r.warning ? `Added, but the model does not open yet: ${r.warning}` : 'Added. Press Test to try it on a picture.', r.warning ? 'warning' : 'success', 7000);
+}
+
+function openTest(id) {
+  testing = D.models.find(m => m.id === id);
+  $('testTitle').textContent = `Test · ${testing.name}`;
+  $('t-thr').value = testing.threshold; $('t-thr-v').textContent = Number(testing.threshold).toFixed(2);
+  $('t-out').style.display = 'none'; $('t-list').innerHTML = ''; $('t-info').textContent = '';
+  (testModal ||= new bootstrap.Modal($('testModal'))).show();
+}
+$('t-thr').oninput = () => $('t-thr-v').textContent = Number($('t-thr').value).toFixed(2);
+async function runTest() {
+  const f = $('t-img').files[0]; if (!f) { toast('Choose a picture first.', 'warning'); return; }
+  const fd = new FormData(); fd.append('image', f); fd.append('threshold', $('t-thr').value);
+  $('t-info').innerHTML = '<i class="fa fa-spinner fa-spin"></i> Running…';
+  const r = await fetch(`/ai/models/${testing.id}/test`, { method: 'POST', body: fd, headers: { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content } })
+    .then(x => x.json()).catch(() => ({ ok: false, msg: 'Network error' }));
+  if (!r.ok) { $('t-info').innerHTML = `<span class="text-danger">${esc(r.msg)}</span>`; return; }
+  $('t-out').src = r.image; $('t-out').style.display = 'block';
+  $('t-info').textContent = `${r.detections.length} found · ${r.ms} ms on the ${r.backend.toUpperCase()} · ${r.output}`;
+  const byLabel = {};
+  r.detections.forEach(d => (byLabel[d.label] ||= []).push(d.score));
+  $('t-list').innerHTML = r.detections.length ? Object.entries(byLabel).map(([l, s]) =>
+    `<div class="d-flex justify-content-between border-bottom py-1"><b>${esc(l)}</b><span>${s.length} × <span class="text-ink-3">best ${Math.max(...s).toFixed(2)}</span></span></div>`).join('')
+    : '<div class="text-ink-3">Nothing found above this confidence.</div>';
+}
+
+function openEdit(id) {
+  editing = D.models.find(m => m.id === id);
+  $('e-name').value = editing.name; $('e-custom').hidden = editing.builtin;
+  $('e-labels').value = editing.labels_text || ''; $('e-thr').value = editing.threshold; $('e-fmt').value = editing.format || 'auto';
+  $('e-notes').value = editing.notes || '';
+  (editModal ||= new bootstrap.Modal($('editModal'))).show();
+}
+async function saveEdit() {
+  const body = { name: $('e-name').value, notes: $('e-notes').value };
+  if (!editing.builtin) Object.assign(body, { labels: $('e-labels').value, threshold: +$('e-thr').value, format: $('e-fmt').value });
+  const r = await api(`/ai/models/${editing.id}/edit`, { method: 'POST', body });
+  if (!r.ok) { toast(r.msg || 'Could not save', 'danger'); return; }
+  Object.assign(editing, r.model); editModal.hide(); list();
+  toast(r.warning ? `Saved — but: ${r.warning}` : 'Saved. Cameras using it restarted.', r.warning ? 'warning' : 'success');
+}
+async function toggle(id) {
+  const m = D.models.find(x => x.id === id);
+  const r = await api(`/ai/models/${id}/edit`, { method: 'POST', body: { enabled: !m.enabled } });
+  if (r.ok) { Object.assign(m, r.model); list(); }
+}
+async function del(id) {
+  const m = D.models.find(x => x.id === id);
+  if (!confirm(`Delete “${m.name}”? It stops on ${m.cameras} camera(s). Events it found stay.`)) return;
+  const r = await api(`/ai/models/${id}/delete`, { method: 'POST' });
+  if (!r.ok) { toast(r.msg || 'Could not delete', 'danger'); return; }
+  D.models = D.models.filter(x => x.id !== id); stats(); list(); toast('Deleted.', 'success');
+}
+if (!D.editor) $('uploadCard').hidden = true;
+stats(); list();
+</script>
+{% endblock %}

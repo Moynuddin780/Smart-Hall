@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hall_badge, empty with context %}
+{% block title %}My Tasks{% endblock %}
+{% block page_title %}My complaint tasks{% endblock %}
+{% block page_sub %}Complaints of the categories you solve · tick the ones you fixed and submit — each resident gets a notification{% endblock %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3"><div class="stat"><div class="ic b-warn"><i class="fa fa-screwdriver-wrench"></i></div>
+    <div><div class="lbl">Open tasks</div><div class="val">{{ open_n }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat"><div class="ic b-ok"><i class="fa fa-circle-check"></i></div>
+    <div><div class="lbl">Solved this month</div><div class="val">{{ solved_month }}</div></div></div></div>
+  <div class="col-lg-6"><div class="card-x h-100"><div class="bd py-2">
+    <div class="small text-ink-3 mb-1">You solve</div>
+    {% for m in mine %}
+      <div class="mb-1">{% if mine|length > 1 or current_user.readable_halls|length > 1 %}{{ hall_badge(m.hall) }} {% endif %}
+        {% for k in m.cats %}<span class="cat-chip">{{ categories[k].emoji }} {{ categories[k].label }}</span>{% endfor %}</div>
+    {% else %}<div class="small">Nothing assigned to you yet — the hall office picks who solves each category.</div>{% endfor %}
+  </div></div></div>
+</div>
+
+<div class="seg mb-3">
+  <a href="{{ url_for('complaints.tasks') }}" class="{{ 'on' if tab == 'open' }}"><i class="fa fa-inbox me-1"></i>To do ({{ open_n }})</a>
+  <a href="{{ url_for('complaints.tasks', tab='solved') }}" class="{{ 'on' if tab == 'solved' }}"><i class="fa fa-circle-check me-1"></i>Solved</a>
+</div>
+
+{% if items %}
+<form method="POST" action="{{ url_for('complaints.tasks_solve') }}" id="bulk">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+  {% for it in items %}{% set c = it.c %}{% set st = COMPLAINT_STATUS[c.status] %}{% set cat = categories[c.category] if c.category in categories else None %}
+  {% set overdue = c.status == 'pending' and c.created_at < overdue_before %}
+  <div class="task-card {{ 'urgent' if c.priority == 'urgent' and c.is_open }} {{ 'overdue' if overdue }}">
+    {% if tab == 'open' %}<label class="tick"><input type="checkbox" class="form-check-input" name="ids" value="{{ c.id }}" aria-label="Select {{ c.ticket }}"></label>{% endif %}
+    <span class="em">{{ cat.emoji if cat else '📝' }}</span>
+    <div class="flex-grow-1 min-w-0">
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <a href="{{ url_for('complaints.detail', cid=c.id) }}" class="fw-semibold text-reset">{{ c.subject }}</a>
+        <span class="b {{ st.badge }}"><i class="fa {{ st.icon }}"></i>{{ st.label }}</span>
+        {% if c.priority == 'urgent' %}<span class="b b-bad">Urgent</span>{% endif %}
+        {% if overdue %}<span class="b b-warn">Waiting {{ c.created_at|ago|replace(' ago', '') }}</span>{% endif %}
+        {% if c.assigned_to %}<span class="b b-navy" title="The hall office gave this one to you"><i class="fa fa-user-check"></i>Assigned to you</span>{% endif %}
+      </div>
+      <div class="small text-ink-3 mb-1">{{ c.ticket }} · {{ cat.label if cat else c.category }} · {{ c.created_at|dt }}{% if current_user.readable_halls|length > 1 %} · {{ c.hall|hall_name }}{% endif %}</div>
+      {% if c.details %}<div class="small" style="white-space:pre-line">{{ c.details }}</div>{% endif %}
+      <div class="d-flex flex-wrap gap-3 mt-2 small">
+        <span><i class="fa fa-location-dot text-ink-3 me-1"></i><b>{{ c.location or '—' }}</b></span>
+        {% if c.student %}<span><i class="fa {{ 'fa-chalkboard-user' if c.student.is_teacher else 'fa-user-graduate' }} text-ink-3 me-1"></i>{{ c.student.full_name }}{% if c.student.is_teacher %} <span class="b b-gold">Teacher</span>{% endif %}
+          {% if c.student.student and c.student.student.room_no %} · Room {{ c.student.student.room_no }}{% endif %}</span>
+          {% if c.student.phone %}<a href="tel:{{ c.student.phone }}"><i class="fa fa-phone me-1"></i>{{ c.student.phone }}</a>{% endif %}{% endif %}
+      </div>
+      {% if it.photos.report %}<div class="thumbs mt-2">{% for ph in it.photos.report %}<a href="{{ ph.url }}" target="_blank"><img src="{{ ph.url }}" alt="Photo {{ loop.index }}" loading="lazy"></a>{% endfor %}</div>{% endif %}
+      {% if tab == 'solved' %}
+        <div class="small text-success mt-2"><i class="fa fa-circle-check me-1"></i>{{ st.label }} {{ (c.resolved_at or c.updated_at)|ago }}{% if c.handler %} by {{ c.handler.full_name }}{% endif %}{% if c.admin_note %} · “{{ c.admin_note }}”{% endif %}</div>
+        {% if it.photos.fix %}<div class="thumbs mt-2">{% for ph in it.photos.fix %}<a href="{{ ph.url }}" target="_blank"><img src="{{ ph.url }}" alt="After the work" loading="lazy"></a>{% endfor %}</div>{% endif %}
+      {% endif %}
+    </div>
+    {% if tab == 'open' %}
+    <div class="d-flex flex-column gap-2 text-nowrap">
+      <a href="{{ url_for('complaints.detail', cid=c.id) }}" class="btn btn-sm btn-success"><i class="fa fa-check me-1"></i>Solve…</a>
+      {% if c.status == 'pending' %}
+      <button class="btn btn-sm btn-soft" formaction="{{ url_for('complaints.task_update', cid=c.id) }}" name="status" value="in_progress"><i class="fa fa-person-running me-1"></i>On it</button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if tab == 'open' %}
+  <div class="solve-bar mt-3" style="border:1px solid var(--line);border-radius:14px">
+    <label class="form-check mb-0 me-2"><input type="checkbox" class="form-check-input" id="all"> <span class="small">All</span></label>
+    <input name="note" class="form-control form-control-sm" style="flex:1;min-width:200px" maxlength="2000" placeholder="Note to the residents (optional) — e.g. Replaced the fan capacitor">
+    <button class="btn btn-success" id="solveBtn" disabled><i class="fa fa-circle-check me-1"></i>Mark <span id="nSel">0</span> solved</button>
+  </div>
+  {% endif %}
+</form>
+{% else %}
+<div class="card-x">{{ empty('fa-mug-hot', 'Nothing to fix right now' if tab == 'open' else 'Nothing solved in the last 60 days', 'New complaints of your categories appear here, and in your inbox.' if tab == 'open' else '') }}</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+const bulk = document.getElementById('bulk');
+if (bulk) {
+  const boxes = () => [...bulk.querySelectorAll('input[name="ids"]')];
+  const btn = document.getElementById('solveBtn'), all = document.getElementById('all');
+  const sync = () => { const n = boxes().filter(b => b.checked).length; if (btn) { btn.disabled = !n; document.getElementById('nSel').textContent = n; } };
+  bulk.addEventListener('change', e => { if (e.target === all) boxes().forEach(b => b.checked = all.checked); sync(); });
+  bulk.addEventListener('submit', e => {
+    if (e.submitter && e.submitter.getAttribute('formaction')) return;   // "On it" on one complaint
+    const n = boxes().filter(b => b.checked).length;
+    if (!n || !confirm(`Mark ${n} complaint${n > 1 ? 's' : ''} as solved? The residents will be notified.`)) e.preventDefault();
+  });
+  sync();
+}
+</script>
+{% endblock %}

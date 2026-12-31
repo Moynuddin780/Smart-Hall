@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty with context %}
+{% block title %}Dining Live{% endblock %}
+{% block page_title %}Dining live view{% endblock %}
+{% block page_sub %}{{ HALLS[hall].name }} · every recognised face is boxed with name · meal ID · <b style="color:#fff;background:#2a2a30;padding:0 6px;border-radius:4px">ON</b> / <b style="color:#ef4444;background:#2a2a30;padding:0 6px;border-radius:4px">OFF</b>{% endblock %}
+{% block extra_css %}<style>
+.live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lv { background: #111114; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); position: relative; }
+.lv img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #0c0c0e; }
+.lv .cap { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+.lv .cap .b { box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.lv .open { position: absolute; right: 10px; top: 10px; }
+.who-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.who-row img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: #ebeaee; }
+.st-on { background: #14532d; color: #fff; font-weight: 800; border-radius: 6px; padding: 2px 9px; font-size: .78rem; }
+.st-off { background: #2a2a30; color: #ef4444; font-weight: 800; border-radius: 6px; padding: 2px 9px; font-size: .78rem; }
+.st-served { background: #78350f; color: #fde68a; font-weight: 800; border-radius: 6px; padding: 2px 9px; font-size: .78rem; }
+@media (max-width: 991px) { .live-grid { grid-template-columns: 1fr; } }
+</style>{% endblock %}
+{% block content %}
+{% if halls|length > 1 %}
+<div class="seg mb-3">{% for h in halls %}<a href="{{ url_for('counter.live', hall=h) }}" class="{{ 'on' if h == hall }}"><i class="fa {{ HALLS[h].icon }} me-1"></i>{{ HALLS[h].name }}</a>{% endfor %}</div>
+{% endif %}
+<div class="row g-3 mb-3" id="stats">
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#fdf1c4;color:#26262c"><i class="fa fa-utensils"></i></div><div><div class="lbl">Meal</div><div class="val" id="kMeal" style="font-size:1.15rem">—</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#dcfce7;color:#15803d"><i class="fa fa-circle-check"></i></div><div><div class="lbl">In view · meal ON</div><div class="val text-success" id="kOn">0</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#fee2e2;color:#b91c1c"><i class="fa fa-circle-xmark"></i></div><div><div class="lbl">In view · meal OFF</div><div class="val text-danger" id="kOff">0</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="stat"><div class="ic" style="background:#fef3c7;color:#b45309"><i class="fa fa-bowl-food"></i></div><div><div class="lbl">Served / meals ON</div><div class="val" id="kServed" style="color:#b45309">0</div></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-8">
+    {% if cams %}
+    <div class="live-grid">
+      {% for c in cams %}
+      <div class="lv" data-cam="{{ c.id }}">
+        <img src="{{ url_for('counter.feed', cid=c.id) }}" alt="{{ c.label }}" data-src="{{ url_for('counter.feed', cid=c.id) }}">
+        <div class="cap"><span class="b {{ 'b-gold' if c.purpose == 'counter' else 'b-navy' }}"><i class="fa {{ 'fa-cash-register' if c.purpose == 'counter' else 'fa-video' }}"></i>{{ ('Counter ' ~ c.counter_no ~ ' · ') if c.purpose == 'counter' and c.counter_no else '' }}{{ c.label }}</span>
+          <span class="b b-mute" data-state>…</span></div>
+        {% if c.purpose == 'counter' and c.counter_no %}<a class="btn btn-sm btn-light open" href="{{ url_for('counter.screen', hall=hall, n=c.counter_no) }}" target="_blank"><i class="fa fa-display me-1"></i>Screen</a>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}<div class="card-x">{{ empty('fa-video', 'No dining-area cameras in this hall', 'Add them in Camera Setup: “Meal counter” for the serving points, “Dining area” for the rest.') }}</div>{% endif %}
+  </div>
+  <div class="col-xl-4">
+    <div class="card-x">
+      <div class="hd"><i class="fa fa-people-group text-ink-3"></i><h2>In the dining area now</h2><span class="ms-auto small text-ink-3" id="kTime"></span></div>
+      <div class="bd flush" id="people" style="max-height:70vh;overflow:auto"><div class="empty"><i class="fa fa-user-clock"></i><small>Nobody recognised right now.</small></div></div>
+    </div>
+    {% if can('dining_cams') or can('meals') %}
+    <a class="card-x d-block mt-3 text-decoration-none text-reset" href="{{ url_for('counter.watch', hall=hall) }}"><div class="bd d-flex align-items-center gap-3">
+      <i class="fa fa-user-xmark text-danger fa-lg"></i><div class="flex-grow-1"><div class="fw-semibold">Came with the meal OFF: <span id="kNoMeal">0</span></div>
+      <div class="small text-ink-3">Dining watch: camera pictures, and what each student did (eating, taking food away …)</div></div><i class="fa fa-chevron-right text-ink-3"></i></div></a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const STATE_URL = '{{ url_for("counter.live_state", hall=hall) }}';
+const STATES = { live: ['b-ok', 'live'], connecting: ['b-warn', 'connecting'], loading: ['b-warn', 'loading'], reconnecting: ['b-warn', 'reconnecting'],
+                 error: ['b-bad', 'error'], stopped: ['b-mute', 'stopped'], no_url: ['b-mute', 'no URL yet'] };
+const was = {};
+async function poll() {
+  const r = await api(STATE_URL);
+  if (!r.ok) return;
+  document.getElementById('kMeal').textContent = r.meal ? `${r.meal.emoji} ${r.meal.label}${r.meal.serving ? '' : ' (next)'}` : 'No meal now';
+  document.getElementById('kOn').textContent = r.on;
+  document.getElementById('kOff').textContent = r.off;
+  document.getElementById('kServed').textContent = r.stats ? `${r.stats.served} / ${r.stats.planned}` : '—';
+  document.getElementById('kTime').textContent = r.time;
+  const nm = document.getElementById('kNoMeal'); if (nm) nm.textContent = r.no_meal ?? 0;
+  for (const c of r.cameras) {
+    const el = document.querySelector(`.lv[data-cam="${c.id}"]`); if (!el) continue;
+    const [cls, txt] = STATES[c.state] || ['b-mute', c.state];
+    const s = el.querySelector('[data-state]');
+    s.className = 'b ' + cls;
+    s.textContent = txt + (c.state === 'live' ? ` · ${c.in_view} recognised${c.unknown ? ' · ' + c.unknown + ' unknown' : ''}` : '');
+    if (was[c.id] !== undefined && was[c.id] !== c.state) { const img = el.querySelector('img'); img.src = img.dataset.src + '?t=' + Date.now(); }
+    was[c.id] = c.state;
+  }
+  const box = document.getElementById('people');
+  box.innerHTML = r.people.length ? r.people.map(p => `<div class="who-row">
+      <img src="${p.photo}" alt=""><div class="min-w-0 flex-grow-1"><div class="fw-semibold text-truncate">${esc(p.name)}${p.teacher ? ' <span class="b b-gold" style="font-size:.66rem">Teacher</span>' : ''}</div>
+      <div class="small text-ink-3 text-truncate">${esc(p.meal_id)} · ${esc(p.camera)}</div></div>
+      <span class="${p.status === 'served' ? 'st-served' : (p.status === 'off' || p.status === 'suspended') ? 'st-off' : 'st-on'}">${p.status === 'served' ? 'SERVED' : (p.status === 'off' || p.status === 'suspended') ? 'OFF' : p.status === 'none' ? '—' : 'ON'}</span></div>`).join('')
+    : '<div class="empty"><i class="fa fa-user-clock"></i><small>Nobody recognised right now.</small></div>';
+}
+setInterval(poll, 1500); poll();
+</script>
+{% endblock %}

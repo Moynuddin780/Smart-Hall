@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}Camera Setup{% endblock %}
+{% block page_title %}Camera setup{% endblock %}
+{% block page_sub %}Add a camera anywhere in either hall — gate, dining or any other place — and choose which AI models run on it{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <div class="seg" id="hallTabs"></div>
+  <span class="b {{ 'b-ok' if engine.available else 'b-bad' }}"><i class="fa fa-microchip"></i>Face engine · {{ engine.gpu }}</span>
+  <div class="ms-auto d-flex gap-2 flex-wrap">
+    {% if can('ai_models') %}<a class="btn btn-soft" href="{{ url_for('ai.models') }}"><i class="fa fa-brain me-1"></i>AI model library</a>{% endif %}
+    {% if can('cameras') %}<a class="btn btn-soft" href="{{ url_for('cameras.config') }}"><i class="fa fa-camera me-1"></i>URLs & streams</a>{% endif %}
+    <button class="btn btn-navy" id="addBtn" onclick="openForm()"><i class="fa fa-plus me-1"></i>Add camera</button>
+  </div>
+</div>
+
+<div class="row g-3 mb-3" id="summary"></div>
+<div id="board"></div>
+
+<div class="card-x mt-4"><div class="hd"><i class="fa fa-circle-info text-ink-3"></i><h2>How cameras work</h2></div>
+  <div class="bd small text-ink-2">
+    <div class="row g-3">
+      <div class="col-md-3"><b><i class="fa fa-arrow-right-to-bracket text-success me-1"></i>Gate — entry / exit</b><br>Recognised students are logged IN / OUT at once; late-night alerts after curfew. A hall can have several gates (main, back …).</div>
+      <div class="col-md-3"><b><i class="fa fa-utensils text-warning me-1"></i>Dining</b><br>During meal time a recognised student counts as “came to eat”; coming without a meal is flagged for the hall office.</div>
+      <div class="col-md-3"><b><i class="fa fa-location-dot text-primary me-1"></i>Other location</b><br>Reading room, corridor, rooftop … recognised students are noted as “seen here” (who was where, when).</div>
+      <div class="col-md-3"><b><i class="fa fa-brain text-danger me-1"></i>AI models</b><br>Any camera can also run trained models (eating, phone, smoking, crowd …). What they find appears in <b>AI events</b>, with a snapshot.</div>
+    </div>
+  </div></div>
+
+<!-- add / edit -->
+<div class="modal fade" id="camModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content" style="border-radius:16px">
+    <div class="modal-header"><h5 class="modal-title" id="formTitle">Add camera</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <div class="row g-3">
+        <div class="col-md-4"><label class="form-label">Hall</label><select class="form-select" id="f-hall"></select></div>
+        <div class="col-md-8"><label class="form-label">What is this camera for?</label>
+          <div class="purpose-pick" id="f-purpose"></div></div>
+        <div class="col-md-3" id="counterRow" hidden><label class="form-label">Counter no.</label>
+          <select class="form-select" id="f-counter"></select></div>
+        <div class="col-md-6"><label class="form-label">Location</label>
+          <input class="form-control" id="f-location" list="locs" placeholder="e.g. Main gate, Reading room, 2nd floor corridor" maxlength="80">
+          <datalist id="locs"></datalist></div>
+        <div class="col-md-6"><label class="form-label">Camera name</label>
+          <input class="form-control" id="f-label" placeholder="Shown on screens, e.g. Reading Room Cam 1" maxlength="60"></div>
+        <div class="col-12" id="urlRow"><label class="form-label">RTSP URL <span class="text-ink-3 fw-normal">(optional now — can be added later in Camera Config)</span></label>
+          <input class="form-control mono" id="f-url" placeholder="rtsp://user:pass@192.168.0.101:554/stream1" autocomplete="off" spellcheck="false"></div>
+        <div class="col-12 d-flex flex-wrap gap-4">
+          <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="f-enabled"><label class="form-check-label fw-semibold" for="f-enabled">Always on</label>
+            <div class="small text-ink-3">Starts with the server, restarts itself after failures</div></div>
+          <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="f-face"><label class="form-check-label fw-semibold" for="f-face">Face recognition</label>
+            <div class="small text-ink-3">Identify enrolled students on this camera</div></div>
+        </div>
+        <div class="col-12">
+          <div class="d-flex align-items-center mb-2"><b><i class="fa fa-brain me-1 text-danger"></i>AI models on this camera</b>
+            {% if can('ai_models', 2) %}<a class="ms-auto small" href="{{ url_for('ai.models') }}" target="_blank">Upload a new model <i class="fa fa-arrow-up-right-from-square"></i></a>{% endif %}</div>
+          <div id="f-models"></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-danger me-auto" id="delBtn" onclick="removeCam()"><i class="fa fa-trash me-1"></i>Remove camera</button>
+      <button class="btn btn-soft" data-bs-dismiss="modal">Cancel</button>
+      <button class="btn btn-navy px-4" onclick="save()"><i class="fa fa-save me-1"></i>Save</button>
+    </div>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.cam-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; height: 100%; display: flex; flex-direction: column; gap: 8px; }
+.cam-card .top { display: flex; gap: 10px; align-items: flex-start; }
+.cam-card .ic { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 40px; font-size: 1rem; }
+.cam-card .nm { font-weight: 700; font-family: var(--display); line-height: 1.2; }
+.cam-card .meta { font-size: .76rem; color: var(--ink-3); }
+.cam-card .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.cam-card .foot { margin-top: auto; display: flex; gap: 6px; align-items: center; }
+.ic-gate_in { background: var(--ok-soft); color: #166534; } .ic-gate_out { background: var(--bad-soft); color: #991b1b; }
+.ic-dining { background: var(--breakfast-soft); color: var(--breakfast); } .ic-monitor { background: #fdf1c4; color: var(--navy-600); }
+.loc-head { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 18px 0 8px; display: flex; gap: 8px; align-items: center; }
+.loc-head::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.purpose-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.purpose-pick label { border: 1.5px solid var(--line); border-radius: 12px; padding: 9px 6px; text-align: center; cursor: pointer; font-size: .78rem; font-weight: 600; color: var(--ink-2); }
+.purpose-pick label i { display: block; font-size: 1.1rem; margin-bottom: 4px; }
+.purpose-pick input { display: none; }
+.purpose-pick input:checked + label { border-color: var(--navy-600); background: #fff6d1; color: var(--navy-700); }
+.model-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.model-row.on { border-color: #f5d97a; background: #fafafb; }
+.model-row .opts { display: none; margin-top: 10px; }
+.model-row.on .opts { display: block; }
+.lbl-chip { display: inline-block; border: 1px solid var(--line); border-radius: 20px; padding: 2px 10px; font-size: .74rem; margin: 2px; cursor: pointer; user-select: none; }
+.lbl-chip.on { background: var(--navy-700); border-color: var(--navy-700); color: #fff; }
+@media (max-width: 576px) { .purpose-pick { grid-template-columns: repeat(2, 1fr); } }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const D = {{ data|tojson }};
+const $ = id => document.getElementById(id);
+const PURPOSE = { gate_in: ['fa-arrow-right-to-bracket', 'Gate — entry'], gate_out: ['fa-arrow-right-from-bracket', 'Gate — exit'],
+                  counter: ['fa-cash-register', 'Meal counter'], dining: ['fa-utensils', 'Dining area'], monitor: ['fa-location-dot', 'Other location'] };
+const HALL_NAME = { male: 'Male Hall', female: 'Female Hall' };
+const STATE = { live: ['b-ok', 'live'], connecting: ['b-warn', 'connecting'], loading: ['b-warn', 'loading'], reconnecting: ['b-warn', 'reconnecting'],
+                error: ['b-bad', 'error'], stopped: ['b-mute', 'stopped'] };
+const HALLS = ['male', 'female'].filter(h => h in D.halls).concat(Object.keys(D.halls).filter(h => !['male', 'female'].includes(h)));
+let hall = HALLS[0] || 'male', editing = null, modal = null, status = {};
+const models = () => D.models.filter(m => !m.builtin);
+const modelById = id => D.models.find(m => m.id === id);
+
+function tabs() {
+  $('hallTabs').innerHTML = HALLS.map(h =>
+    `<a href="#" data-h="${h}" class="${h === hall ? 'on' : ''}">${esc(HALL_NAME[h] || h)} <span class="text-ink-3">${D.halls[h].length}</span></a>`).join('');
+  document.querySelectorAll('#hallTabs a').forEach(a => a.onclick = e => { e.preventDefault(); hall = a.dataset.h; render(); });
+}
+
+function render() {
+  tabs();
+  const cams = D.halls[hall] || [];
+  const count = p => cams.filter(c => c.purpose === p).length;
+  const withAi = cams.filter(c => c.models.some(m => m.enabled)).length;
+  $('summary').innerHTML = [
+    ['fa-video', 'Cameras', cams.length, '#fdf1c4', '#26262c'], ['fa-door-open', 'Gate', count('gate_in') + count('gate_out'), '#dcfce7', '#166534'],
+    ['fa-utensils', 'Dining (counters)', count('dining') + count('counter') + (count('counter') ? ` (${count('counter')})` : ''), '#fff4e0', '#d97706'], ['fa-location-dot', 'Other places', count('monitor'), '#fbf1d0', '#8f6800'],
+    ['fa-brain', 'With AI models', withAi, '#fee2e2', '#991b1b']].map(([ic, l, v, bg, fg]) =>
+    `<div class="col-6 col-md"><div class="stat"><div class="ic" style="background:${bg};color:${fg}"><i class="fa ${ic}"></i></div>
+       <div><div class="lbl">${l}</div><div class="val" style="color:${fg}">${v}</div></div></div></div>`).join('');
+  if (!cams.length) { $('board').innerHTML = `<div class="card-x"><div class="empty"><i class="fa fa-video"></i><div class="fw-semibold">No cameras in this hall yet</div><small>Press “Add camera”.</small></div></div>`; return; }
+  const groups = {};
+  cams.forEach(c => (groups[c.location || 'No location set'] ||= []).push(c));
+  $('board').innerHTML = Object.entries(groups).map(([loc, list]) => `
+    <div class="loc-head"><i class="fa fa-location-dot"></i>${esc(loc)} <span class="b b-mute">${list.length}</span></div>
+    <div class="row g-3">${list.map(card).join('')}</div>`).join('');
+}
+
+function card(c) {
+  const [ic, pl] = PURPOSE[c.purpose] || PURPOSE.monitor;
+  const st = status[c.id] || {}, [cls, txt] = STATE[st.state] || STATE.stopped;
+  const ai = c.models.filter(m => m.enabled).map(m => modelById(m.model_id)).filter(Boolean);
+  return `<div class="col-md-6 col-xl-4"><div class="cam-card">
+    <div class="top"><div class="ic ic-${c.purpose}"><i class="fa ${ic}"></i></div>
+      <div class="min-w-0 flex-fill"><div class="nm text-truncate">${esc(c.label)}</div><div class="meta">${esc(pl)}${c.purpose === 'counter' && c.counter_no ? ' ' + c.counter_no : ''} · ${c.has_url ? esc(c.url_masked).slice(0, 46) : '<span class="text-danger">no URL yet</span>'}</div></div>
+      <span class="b ${cls}">${txt}${st.state === 'live' && st.fps ? ' · ' + st.fps + ' fps' : ''}</span></div>
+    <div class="chips">
+      ${c.enabled ? '<span class="b b-gold"><i class="fa fa-infinity"></i>Always on</span>' : ''}
+      ${c.face_on ? '<span class="b b-navy"><i class="fa fa-face-smile"></i>Face recognition</span>' : '<span class="b b-mute"><i class="fa fa-face-meh-blank"></i>No face recognition</span>'}
+      ${ai.map(m => `<span class="b b-bad"><i class="fa fa-brain"></i>${esc(m.name)}</span>`).join('')}
+    </div>
+    ${st.error ? `<div class="small text-danger text-truncate" title="${esc(st.error)}"><i class="fa fa-triangle-exclamation me-1"></i>${esc(st.error)}</div>` : ''}
+    <div class="foot">
+      ${D.editor ? `<button class="btn btn-sm btn-soft" onclick="openForm(${c.id})"><i class="fa fa-pen me-1"></i>Edit</button>
+      <button class="btn btn-sm btn-soft" title="Move up" onclick="move(${c.id},-1)"><i class="fa fa-arrow-up"></i></button>
+      <button class="btn btn-sm btn-soft" title="Move down" onclick="move(${c.id},1)"><i class="fa fa-arrow-down"></i></button>` : ''}
+      <span class="ms-auto small text-ink-3">${esc(c.slot)}</span>
+    </div></div></div>`;
+}
+
+function modelRows(cam) {
+  const list = models();
+  if (!list.length) return `<div class="small text-ink-3 border rounded-3 p-3">No AI models in the library yet. ${'{{ "Upload one in the AI model library." if can("ai_models", 2) else "Ask the super admin to add one." }}'}</div>`;
+  return list.map(m => {
+    const a = (cam?.models || []).find(x => x.model_id === m.id);
+    const on = !!(a && a.enabled);
+    const watch = (a?.watch_labels || '').split(',').map(s => s.trim()).filter(Boolean);
+    const thr = a?.threshold ?? m.threshold;
+    return `<div class="model-row ${on ? 'on' : ''}" data-mid="${m.id}">
+      <div class="d-flex align-items-center gap-2">
+        <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" ${on ? 'checked' : ''} ${m.enabled ? '' : 'disabled'} onchange="this.closest('.model-row').classList.toggle('on', this.checked)"></div>
+        <div class="min-w-0"><b>${esc(m.name)}</b> <span class="b ${m.backend === 'npu' ? 'b-navy' : 'b-mute'}">${m.backend === 'npu' ? 'NPU' : 'CPU'}</span> <span class="b b-mute">${m.task === 'classify' ? 'classification' : 'detection'}</span>
+          ${m.enabled ? '' : '<span class="b b-warn">switched off in library</span>'}
+          <div class="small text-ink-3 text-truncate">${esc(m.labels.slice(0, 12).join(', '))}${m.labels.length > 12 ? ' …' : ''}</div></div>
+      </div>
+      <div class="opts">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-4"><label class="form-label small mb-1">Confidence ≥ <b class="thr-v">${Number(thr).toFixed(2)}</b></label>
+            <input type="range" class="form-range thr" min="0.1" max="0.95" step="0.05" value="${thr}" oninput="this.closest('.opts').querySelector('.thr-v').textContent=Number(this.value).toFixed(2)"></div>
+          <div class="col-md-2"><label class="form-label small mb-1">Look every</label><select class="form-select form-select-sm iv">
+            ${[[250, '¼ s'], [500, '½ s'], [1000, '1 s'], [2000, '2 s'], [5000, '5 s']].map(([v, l]) => `<option value="${v}" ${(a?.interval_ms ?? 500) == v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="col-md-2"><label class="form-label small mb-1">Seen in a row</label><select class="form-select form-select-sm hits">
+            ${[1, 2, 3, 5].map(v => `<option ${(a?.min_hits ?? 2) == v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+          <div class="col-md-2"><label class="form-label small mb-1">One event per</label><select class="form-select form-select-sm cool">
+            ${[[0, 'every time'], [30, '30 s'], [60, '1 min'], [300, '5 min'], [900, '15 min'], [3600, '1 hour']].map(([v, l]) => `<option value="${v}" ${(a?.cooldown_s ?? 60) == v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="col-md-2"><div class="form-check form-switch mb-1"><input class="form-check-input alert-sw" type="checkbox" ${a?.alert ? 'checked' : ''}><label class="form-check-label small">Hall alert</label></div></div>
+        </div>
+        ${m.labels.length ? `<div class="mt-2"><div class="small text-ink-3 mb-1">Watch these classes (none selected = all):</div>
+          ${m.labels.map(l => `<span class="lbl-chip ${watch.includes(l) ? 'on' : ''}" data-l="${esc(l)}" onclick="this.classList.toggle('on')">${esc(l)}</span>`).join('')}</div>` : ''}
+      </div></div>`;
+  }).join('');
+}
+
+function nextCounter() {
+  const used = (D.halls[$('f-hall')?.value || hall] || []).filter(c => c.purpose === 'counter').map(c => c.counter_no);
+  for (let n = 1; n <= 4; n++) if (!used.includes(n)) return n;
+  return 1;
+}
+
+function openForm(id) {
+  editing = id ? Object.values(D.halls).flat().find(c => c.id === id) || null : null;
+  if (editing) hall = editing.hall;
+  const c = editing;
+  $('formTitle').textContent = c ? `Edit camera · ${c.label}` : 'Add camera';
+  $('f-hall').innerHTML = HALLS.map(h => `<option value="${h}" ${h === (c?.hall || hall) ? 'selected' : ''}>${esc(HALL_NAME[h] || h)}</option>`).join('');
+  $('f-hall').disabled = !!c;
+  $('f-purpose').innerHTML = D.purposes.map(p => `<input type="radio" name="purpose" id="p-${p.key}" value="${p.key}" ${(c?.purpose || 'monitor') === p.key ? 'checked' : ''}>
+    <label for="p-${p.key}"><i class="fa ${PURPOSE[p.key][0]}"></i>${esc(p.label)}</label>`).join('');
+  $('locs').innerHTML = D.locations.map(l => `<option value="${esc(l)}">`).join('');
+  $('f-location').value = c?.location || '';
+  $('f-counter').innerHTML = [1, 2, 3, 4].map(n => `<option value="${n}" ${(c?.counter_no || nextCounter()) === n ? 'selected' : ''}>Counter ${n}</option>`).join('');
+  $('counterRow').hidden = (c?.purpose || 'monitor') !== 'counter';
+  $('f-label').value = c?.label || '';
+  $('urlRow').hidden = !D.url_editor;
+  $('f-url').value = c ? c.url : '';
+  $('f-enabled').checked = c ? c.enabled : true;
+  $('f-face').checked = c ? c.face_on : true;
+  $('f-models').innerHTML = modelRows(c);
+  $('delBtn').hidden = !c;
+  document.querySelectorAll('input[name="purpose"]').forEach(r => r.onchange = () => {
+    if (!$('f-location').value) $('f-location').value = (r.value === 'dining' || r.value === 'counter') ? 'Dining hall' : r.value.startsWith('gate') ? 'Main gate' : '';
+    $('counterRow').hidden = r.value !== 'counter';
+  });
+  (modal ||= new bootstrap.Modal($('camModal'))).show();
+}
+
+async function save() {
+  const body = { id: editing?.id || 0, hall: $('f-hall').value, purpose: document.querySelector('input[name="purpose"]:checked')?.value, counter_no: +$('f-counter').value,
+                 location: $('f-location').value.trim(), label: $('f-label').value.trim(), enabled: $('f-enabled').checked, face_on: $('f-face').checked,
+                 models: [...document.querySelectorAll('#f-models .model-row')].map(r => ({
+                   model_id: +r.dataset.mid, enabled: r.querySelector('.form-check-input').checked,
+                   threshold: +(r.querySelector('.thr')?.value || 0.45), interval_ms: +(r.querySelector('.iv')?.value || 500),
+                   min_hits: +(r.querySelector('.hits')?.value || 2), cooldown_s: +(r.querySelector('.cool')?.value || 60),
+                   alert: !!r.querySelector('.alert-sw')?.checked,
+                   watch_labels: [...r.querySelectorAll('.lbl-chip.on')].map(x => x.dataset.l).join(', ') })).filter(m => m.enabled || (editing?.models || []).some(x => x.model_id === m.model_id)) };
+  if (D.url_editor) body.url = $('f-url').value.trim();
+  const r = await api('{{ url_for("camsetup.save") }}', { method: 'POST', body });
+  if (!r.ok) { toast(r.msg || 'Could not save', 'danger'); return; }
+  const cam = r.camera, list = D.halls[cam.hall] ||= [];
+  const i = list.findIndex(x => x.id === cam.id);
+  if (i >= 0) list[i] = cam; else list.push(cam);
+  hall = cam.hall; modal.hide(); render();
+  toast(r.created ? `Camera “${cam.label}” added.${cam.has_url ? '' : ' Add its RTSP URL in Camera Config.'}` : `Saved.${r.restarted ? ' The running camera restarted with the new settings.' : ''}`, 'success');
+}
+
+async function removeCam() {
+  if (!editing || !confirm(`Remove “${editing.label}”? Its settings and AI model choices are deleted; logs already saved stay.`)) return;
+  const r = await api(`/cameras/setup/${editing.id}/delete`, { method: 'POST' });
+  if (!r.ok) { toast(r.msg || 'Could not remove', 'danger'); return; }
+  D.halls[editing.hall] = D.halls[editing.hall].filter(c => c.id !== editing.id);
+  modal.hide(); render(); toast('Camera removed.', 'success');
+}
+
+async function move(id, dir) {
+  const list = D.halls[hall], i = list.findIndex(c => c.id === id), j = i + dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  render();
+  await api('{{ url_for("camsetup.move") }}', { method: 'POST', body: { hall, ids: list.map(c => c.id) } });
+}
+
+async function poll() {
+  const r = await api('{{ url_for("cameras.status_all") }}');
+  if (r._status !== 200) return;
+  const bySlot = {};
+  for (const [k, v] of Object.entries(r)) bySlot[k] = v;
+  for (const [h, list] of Object.entries(D.halls)) list.forEach(c => { status[c.id] = bySlot[`${h}:${c.slot}`] || {}; });
+  render();
+}
+if (!D.editor) $('addBtn').hidden = true;
+render(); poll(); setInterval(poll, 6000);
+</script>
+{% endblock %}

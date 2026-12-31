@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<meta name="theme-color" content="#141417">
+<title>Counter {{ n }} · {{ HALLS[hall].short }} · Smart Hall</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/techture_favicon_64.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+:root { --bg: #141417; --panel: #1d1d22; --panel-2: #26262c; --line: #3d3d46; --ink: #fff8e0; --ink-2: #c9c8cf; --ink-3: #9a99a3;
+  --on: #16a34a; --on-2: #22c55e; --off: #dc2626; --off-2: #ef4444; --served: #d97706; --gold: #f2b705; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; cursor: pointer; }
+.app { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }
+/* top bar */
+.top { display: flex; align-items: center; gap: 14px; padding: 12px 22px; background: #18181c; border-bottom: 1px solid var(--line); }
+.top img { width: 38px; height: 38px; border-radius: 10px; background: #fff; padding: 4px; object-fit: contain; }
+.top .t1 { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1.35rem; line-height: 1.1; }
+.top .t2 { font-size: .8rem; color: var(--ink-3); }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 1rem; background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap; }
+.pill.live { background: rgba(34,197,94,.14); border-color: rgba(34,197,94,.5); color: #bbf7d0; }
+.pill.warn { background: rgba(242,183,5,.14); border-color: rgba(242,183,5,.5); color: #fde68a; }
+.pill.bad { background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.5); color: #fecaca; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px rgba(255,255,255,.08); }
+.pill.live .dot { animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.clock { font-family: 'Space Grotesk', sans-serif; font-size: 1.5rem; font-weight: 700; letter-spacing: .02em; }
+.tb { border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); border-radius: 12px; padding: 9px 13px; font-weight: 600; text-decoration: none; display: inline-flex; gap: 8px; align-items: center; }
+.tb.on { background: #fff; color: var(--bg); }
+.sp { flex: 1; }
+/* main */
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 18px; padding: 18px 22px; min-height: 0; }
+.focus { background: var(--panel); border: 1px solid var(--line); border-radius: 26px; padding: clamp(14px, 2.4vh, 26px) 30px; display: flex; flex-direction: column; min-height: 0; position: relative; overflow: auto; }
+.who { display: flex; gap: 30px; align-items: center; }
+.who .ph { width: min(26vh, 290px); height: min(26vh, 290px); border-radius: 26px; object-fit: cover; background: #ebeaee; border: 5px solid #fff; flex-shrink: 0; }
+.who .nm { font-family: 'Space Grotesk', sans-serif; font-size: clamp(2rem, 4.2vw, 3.6rem); font-weight: 700; line-height: 1.05; }
+.mid { display: inline-block; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: clamp(1.6rem, 3vw, 2.6rem); letter-spacing: .05em; background: #fff; color: var(--bg); padding: 4px 18px; border-radius: 14px; margin-top: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-weight: 700; font-size: .95rem; }
+.chip.teacher { background: var(--gold); color: #3b2a00; }
+.chip.cam { background: rgba(255,255,255,.1); color: var(--ink-2); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2vh 22px; margin-top: 2vh; }
+.facts dt { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 700; }
+.facts dd { margin: 2px 0 0; font-size: 1.3rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.verdict { margin-top: auto; border-radius: 22px; padding: clamp(12px, 2vh, 22px) 28px; display: flex; align-items: center; gap: 22px; font-family: 'Space Grotesk', sans-serif; }
+.verdict i { font-size: clamp(3rem, 6vw, 5rem); }
+.verdict .big { font-size: clamp(2.4rem, min(7.5vw, 9.5vh), 6.6rem); font-weight: 700; line-height: .95; letter-spacing: .01em; }
+.verdict .small { font-family: Inter, sans-serif; font-size: 1.15rem; font-weight: 600; opacity: .92; margin-top: 6px; }
+.verdict.on { background: linear-gradient(135deg, var(--on), var(--on-2)); }
+.verdict.off, .verdict.suspended { background: linear-gradient(135deg, var(--off), var(--off-2)); }
+.verdict.served { background: linear-gradient(135deg, #b45309, var(--served)); }
+.verdict.none { background: var(--panel-2); color: var(--ink-2); }
+.actions { display: flex; gap: 14px; margin-top: 1.6vh; }
+.btn-big { flex: 1; border: 0; border-radius: 18px; padding: clamp(12px, 1.9vh, 20px); font-size: 1.6rem; font-weight: 800; display: inline-flex; justify-content: center; align-items: center; gap: 12px; }
+.btn-serve { background: #fff; color: #14532d; }
+.btn-extra { background: transparent; color: #fecaca; border: 2px solid rgba(254,202,202,.6); }
+.btn-next { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); flex: 0 0 auto; padding: 20px 28px; }
+.btn-big:disabled { opacity: .45; cursor: default; }
+.idle { margin: auto; text-align: center; color: var(--ink-3); }
+.idle i { font-size: 5rem; margin-bottom: 18px; opacity: .6; }
+.idle .h { font-family: 'Space Grotesk', sans-serif; font-size: 2.4rem; color: var(--ink); font-weight: 700; }
+.manual-flag { position: absolute; top: 16px; right: 18px; }
+/* side */
+.side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+.card .hd { display: flex; align-items: center; gap: 8px; padding: 12px 16px; font-weight: 700; border-bottom: 1px solid var(--line); }
+.cam-img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #0c0c0e; }
+.queue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.queue .list { overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.q { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 14px; background: var(--panel-2); border: 1px solid transparent; text-align: left; color: var(--ink); width: 100%; }
+.q.sel { border-color: #fff; }
+.q img { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; background: #ebeaee; }
+.q .n { font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q .m { font-size: .85rem; color: var(--ink-3); }
+.tag { font-weight: 800; font-size: .85rem; padding: 4px 10px; border-radius: 8px; margin-left: auto; white-space: nowrap; }
+.tag.on { background: rgba(34,197,94,.18); color: #86efac; }
+.tag.off, .tag.suspended { background: rgba(239,68,68,.2); color: #fca5a5; }
+.tag.served { background: rgba(217,119,6,.22); color: #fcd34d; }
+.tag.none { background: rgba(255,255,255,.08); color: var(--ink-3); }
+.empty-q { padding: 18px; text-align: center; color: var(--ink-3); font-size: .95rem; }
+.search-btn { width: 100%; border: 0; border-radius: 18px; padding: 18px; font-size: 1.35rem; font-weight: 800; background: var(--gold); color: #2b1d00; display: flex; gap: 12px; justify-content: center; align-items: center; }
+/* bottom */
+.bottom { display: flex; gap: 26px; align-items: center; padding: 10px 22px 14px; color: var(--ink-2); font-size: 1.05rem; }
+.bottom b { color: var(--ink); font-family: 'Space Grotesk', sans-serif; font-size: 1.4rem; margin-right: 4px; }
+/* keyboard */
+.kb-wrap { position: fixed; inset: auto 0 0 0; background: #18181c; border-top: 2px solid var(--gold); padding: 16px 22px 20px; transform: translateY(105%); transition: transform .22s ease; z-index: 20; box-shadow: 0 -20px 60px rgba(0,0,0,.45); }
+.kb-wrap.open { transform: none; }
+.kb-top { display: flex; gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.kb-input { flex: 1; font-family: 'Space Grotesk', sans-serif; font-size: 2rem; font-weight: 700; letter-spacing: .06em; padding: 10px 18px; border-radius: 14px; border: 2px solid var(--line); background: #fff; color: var(--bg); text-transform: uppercase; outline: none; }
+.kb-input:focus { border-color: var(--gold); }
+.kb { display: grid; gap: 8px; }
+.kb .row { display: grid; gap: 8px; }
+.key { border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); border-radius: 12px; font-size: 1.45rem; font-weight: 700; padding: 14px 0; user-select: none; touch-action: manipulation; }
+.key:active, .key.down { background: #fff; color: var(--bg); }
+.key.wide { font-size: 1.1rem; }
+.key.go { background: var(--gold); color: #2b1d00; border-color: var(--gold); }
+.key.dark { background: #18181c; }
+.results { display: flex; gap: 10px; overflow-x: auto; margin-bottom: 12px; min-height: 0; }
+.results:empty { display: none; }
+.res { flex: 0 0 300px; display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); text-align: left; }
+.res img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: #ebeaee; }
+.toast { position: fixed; top: 82px; left: 50%; transform: translateX(-50%); padding: 14px 24px; border-radius: 14px; font-weight: 700; font-size: 1.2rem; z-index: 30; box-shadow: 0 16px 40px rgba(0,0,0,.4); }
+.toast.ok { background: #16a34a; } .toast.bad { background: #dc2626; } .toast.info { background: #26262c; }
+@media (max-width: 1100px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100vh; }
+  .main { grid-template-columns: 1fr; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .who { flex-direction: column; text-align: center; }
+  .verdict { margin-top: 22px; }
+}
+@media (max-width: 640px) {
+  .top { flex-wrap: wrap; padding: 10px 14px; }
+  .main { padding: 12px 14px; }
+  .key { font-size: 1.1rem; padding: 12px 0; }
+  .kb-input { font-size: 1.4rem; }
+  .btn-big { font-size: 1.2rem; padding: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <img src="{{ url_for('static', filename='img/techture_mark.png') }}" alt="Techture">
+    <div><div class="t1">{{ HALLS[hall].name }} · Counter {{ n }}</div><div class="t2">Meal counter screen · {{ current_user.full_name }}</div></div>
+    {% if counters|length > 1 %}<div class="d-flex" style="display:flex;gap:8px;margin-left:10px">{% for k in counters %}<a class="tb {{ 'on' if k == n }}" href="{{ url_for('counter.screen', hall=hall, n=k) }}">Counter {{ k }}</a>{% endfor %}</div>{% endif %}
+    <div class="sp"></div>
+    <span class="pill" id="mealPill"><i class="fa fa-utensils"></i><span>…</span></span>
+    <span class="pill" id="camPill"><span class="dot"></span><span>Camera</span></span>
+    <span class="clock" id="clock">--:--</span>
+    <button class="tb" id="soundBtn" title="Sound on / off"><i class="fa fa-volume-high"></i></button>
+    <button class="tb" id="fsBtn" title="Full screen"><i class="fa fa-expand"></i></button>
+    <a class="tb" href="{{ url_for('counter.index') }}" title="Back"><i class="fa fa-arrow-left"></i></a>
+  </header>
+
+  <main class="main">
+    <section class="focus" id="focus" aria-live="polite">
+      <div class="idle" id="idle"><i class="fa fa-user-clock"></i><div class="h">Waiting for the next student</div>
+        <div style="margin-top:8px;font-size:1.15rem">The student nearest to the counter camera appears here — or tap <b>Search</b>.</div></div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <div class="hd"><i class="fa fa-video"></i><span id="camName">{{ cam.label if cam else 'No camera at this counter' }}</span><span class="sp"></span><span style="font-weight:500;color:var(--ink-3)" id="camInfo"></span></div>
+        {% if cam %}<img class="cam-img" id="camImg" src="{{ url_for('counter.feed', cid=cam.id) }}" alt="Live view of counter {{ n }}">
+        {% else %}<div class="empty-q" style="padding:40px 18px"><i class="fa fa-video-slash" style="font-size:2rem;display:block;margin-bottom:10px"></i>No camera is set for counter {{ n }}. Manual search still works.<br><small>Super admin: Camera Setup → purpose “Meal counter”, counter {{ n }}.</small></div>{% endif %}
+      </div>
+      <div class="card queue">
+        <div class="hd"><i class="fa fa-people-group"></i>In front of the camera<span class="sp"></span><span id="qInfo" style="font-weight:500;color:var(--ink-3)"></span></div>
+        <div class="list" id="queue"><div class="empty-q">Nobody recognised right now.</div></div>
+      </div>
+      <button class="search-btn" id="openKb"><i class="fa fa-keyboard"></i>Search by Meal ID</button>
+    </aside>
+  </main>
+
+  <footer class="bottom" id="bottom">
+    <span><b id="sServed">0</b>served</span><span><b id="sRemaining">0</b>remaining</span><span><b id="sPlanned">0</b>meals ON</span><span id="sExtraWrap"><b id="sExtra">0</b>extra</span>
+    <span class="sp"></span><span id="startBox"></span>
+  </footer>
+</div>
+
+<div class="kb-wrap" id="kb" aria-hidden="true">
+  <div class="results" id="results"></div>
+  <div class="kb-top">
+    <input class="kb-input" id="q" placeholder="Meal ID · {{ HALLS[hall].prefix }}1001 · name" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
+    <button class="key go" style="padding:0 26px" data-k="go"><i class="fa fa-magnifying-glass"></i> Search</button>
+    <button class="key dark" style="padding:0 22px" data-k="close" aria-label="Close keyboard"><i class="fa fa-xmark"></i></button>
+  </div>
+  <div class="kb" id="keys"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}?v=2"></script>
+<script>
+const BASE = '{{ url_for("counter.screen", hall=hall, n=n) }}', CAN_SERVE = {{ 'true' if can_serve else 'false' }}, PREFIX = '{{ HALLS[hall].prefix }}';
+const $ = id => document.getElementById(id);
+const HOLD_MS = 4500, PIN_MS = 30000, SWITCH_POLLS = 2, POLL_MS = 600;
+let state = null, focus = null, challenger = null, busy = false, sound = true, lastFocusId = null;
+
+/* ── feedback ── */
+let ac;
+function beep(ok) {
+  if (!sound) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = ok ? 880 : 240; g.gain.value = .09;
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + (ok ? .12 : .4));
+  } catch (_) {}
+}
+function say(msg, kind = 'info', ms = 2200) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast ' + kind; t.hidden = false;
+  clearTimeout(say.tm); say.tm = setTimeout(() => t.hidden = true, ms);
+}
+
+/* ── the focused person ── */
+const VERDICT = {
+  on: ['fa-circle-check', 'MEAL ON', p => 'Eligible — serve'],
+  off: ['fa-circle-xmark', 'MEAL OFF', p => 'Meal is turned off for today\'s ' + (state?.meal?.label || 'meal').toLowerCase()],
+  suspended: ['fa-ban', 'MEAL OFF', p => 'Dining is suspended for this account — send to the hall office'],
+  served: ['fa-clock-rotate-left', 'ALREADY SERVED', p => `at ${p.served_at || ''}${p.served_by ? ' · ' + p.served_by : ''}${p.served_extra ? ' · as extra' : ''}`],
+  none: ['fa-moon', 'NO MEAL NOW', p => 'Outside meal time'],
+};
+
+function render() {
+  const box = $('focus');
+  if (!focus) {
+    box.innerHTML = `<div class="idle"><i class="fa fa-user-clock"></i><div class="h">Waiting for the next student</div>
+      <div style="margin-top:8px;font-size:1.15rem">The student nearest to the counter camera appears here — or tap <b>Search</b>.</div></div>`;
+    return;
+  }
+  const p = focus.person, [ic, big, small] = VERDICT[p.status] || VERDICT.none;
+  const facts = [[p.teacher ? 'Teacher ID' : 'Student ID', p.student_id], ['Room', p.room || '—'],
+                 p.teacher ? ['Designation', p.designation || 'Teacher'] : ['Batch', p.batch || '—'],
+                 ['Department', p.department || '—'], ['Faculty', p.faculty || '—'], ['Hall', '{{ HALLS[hall].short }}']];
+  const serveable = CAN_SERVE && state?.meal?.serving;
+  let acts = '';
+  if (serveable && p.status === 'on') acts = `<button class="btn-big btn-serve" id="serveBtn"><i class="fa fa-check"></i>Serve <span style="font-weight:600;font-size:1rem;opacity:.7">Enter</span></button>`;
+  else if (serveable && p.status === 'off') acts = `<button class="btn-big btn-extra" id="extraBtn"><i class="fa fa-triangle-exclamation"></i>Serve as extra</button>`;
+  else if (serveable && p.status === 'served' && p.record_id && p.served_mine) acts = `<button class="btn-big btn-next" id="undoBtn"><i class="fa fa-rotate-left"></i>Undo</button>`;
+  acts += `<button class="btn-big btn-next" id="nextBtn"><i class="fa fa-forward"></i>Next</button>`;
+  box.innerHTML = `
+    ${focus.source === 'manual' ? '<span class="chip cam manual-flag"><i class="fa fa-keyboard"></i>picked by search · <a href="#" id="backCam" style="color:inherit">back to camera</a></span>'
+      : `<span class="chip cam manual-flag"><i class="fa fa-video"></i>camera${p.score ? ' · ' + Math.round(p.score * 100) + '%' : ''}</span>`}
+    <div class="who">
+      <img class="ph" src="${p.photo}" alt="">
+      <div style="min-width:0">
+        ${p.teacher ? '<span class="chip teacher"><i class="fa fa-chalkboard-user"></i>Teacher</span>' : ''}
+        <div class="nm">${esc(p.name)}</div>
+        <div class="mid">${esc(p.meal_id)}</div>
+      </div>
+    </div>
+    <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd title="${esc(v)}">${esc(v)}</dd></div>`).join('')}</dl>
+    <div class="verdict ${p.status}"><i class="fa ${ic}"></i><div><div class="big">${big}</div><div class="small">${esc(small(p))}</div></div></div>
+    <div class="actions">${acts}</div>`;
+  $('serveBtn')?.addEventListener('click', () => serve(false));
+  $('extraBtn')?.addEventListener('click', () => { if (confirm(`${p.name}'s meal is OFF. Serve anyway and record it as EXTRA?`)) serve(true); });
+  $('undoBtn')?.addEventListener('click', undo);
+  $('nextBtn')?.addEventListener('click', next);
+  $('backCam')?.addEventListener('click', e => { e.preventDefault(); next(); });
+}
+
+function setFocus(p, source) {
+  const changed = !focus || focus.person.user_id !== p.user_id;
+  focus = { person: p, source, since: Date.now(), lastSeen: Date.now() };
+  challenger = null;
+  if (changed && p.user_id !== lastFocusId) {
+    lastFocusId = p.user_id;
+    if (p.status === 'off' || p.status === 'suspended') beep(false);
+    else if (p.status === 'on') beep(true);
+  }
+  render();
+}
+
+function next() { focus = null; challenger = null; lastFocusId = null; render(); poll(); }
+
+/* nearest student: keep the shown one while they stand there; switch when someone is clearly closer for a moment */
+function choose(people) {
+  const now = Date.now();
+  if (focus && focus.source === 'manual' && now - focus.since < PIN_MS) {
+    const same = people.find(x => x.user_id === focus.person.user_id);
+    if (same) { focus.person = { ...focus.person, ...same }; render(); }
+    return;
+  }
+  const top = people[0];
+  if (!focus) { if (top) setFocus(top, 'camera'); return; }
+  const cur = people.find(x => x.user_id === focus.person.user_id);
+  if (cur) {
+    focus.lastSeen = now;
+    const before = JSON.stringify(focus.person);
+    focus.person = cur;
+    if (top.user_id !== cur.user_id && top.size > cur.size * 1.25) {
+      challenger = challenger && challenger.id === top.user_id ? { id: top.user_id, n: challenger.n + 1 } : { id: top.user_id, n: 1 };
+      if (challenger.n >= SWITCH_POLLS) { setFocus(top, 'camera'); return; }
+    } else challenger = null;
+    if (JSON.stringify(cur) !== before) render();
+    return;
+  }
+  // the shown student left the camera: keep them a few seconds (the server may still be serving), then the next one
+  if (top && (focus.source === 'manual' || now - focus.lastSeen > 1200)) { setFocus(top, 'camera'); return; }
+  if (!top && now - focus.lastSeen > HOLD_MS && focus.source !== 'manual') { focus = null; render(); }
+}
+
+function queue(people) {
+  const q = $('queue');
+  $('qInfo').textContent = (state.unknown ? `${state.unknown} not recognised` : '') + (state.far ? `${state.unknown ? ' · ' : ''}${state.far} too far` : '');
+  if (!people.length) { q.innerHTML = '<div class="empty-q">Nobody recognised right now.</div>'; return; }
+  q.innerHTML = people.map((p, i) => `
+    <button class="q ${focus && focus.person.user_id === p.user_id ? 'sel' : ''}" data-i="${i}">
+      <img src="${p.photo}" alt=""><div style="min-width:0"><div class="n">${esc(p.name)}${p.teacher ? ' <i class="fa fa-chalkboard-user" style="color:var(--gold)"></i>' : ''}</div>
+      <div class="m">${esc(p.meal_id)} · ${i === 0 ? 'nearest' : 'behind'}</div></div>
+      <span class="tag ${p.status}">${p.status === 'served' ? 'SERVED' : p.status === 'suspended' ? 'OFF' : p.status.toUpperCase()}</span></button>`).join('');
+  q.querySelectorAll('.q').forEach(b => b.onclick = () => setFocus(people[+b.dataset.i], 'manual'));
+}
+
+function header(st) {
+  const m = st.meal, mp = $('mealPill');
+  mp.className = 'pill ' + (m ? (m.serving ? 'live' : 'warn') : '');
+  mp.innerHTML = m ? `<span>${m.emoji}</span><span>${esc(m.label.toUpperCase())} · ${m.serving ? (st.session_open ? 'serving' : 'not started') : 'next ' + esc(m.range.split(' – ')[0])}</span>`
+                   : '<i class="fa fa-moon"></i><span>No meal now</span>';
+  const c = st.camera, cp = $('camPill');
+  if (!c) { cp.className = 'pill'; cp.innerHTML = '<span class="dot"></span><span>No camera</span>'; }
+  else {
+    const live = c.state === 'live';
+    cp.className = 'pill ' + (live ? 'live' : c.state === 'error' ? 'bad' : 'warn');
+    cp.innerHTML = `<span class="dot"></span><span>${live ? 'Camera live' : 'Camera ' + esc(c.state.replace('_', ' '))}</span>`;
+    $('camInfo').textContent = live && c.fps ? `${c.fps} fps` : '';
+  }
+  $('clock').textContent = st.time.replace(/:\d\d (AM|PM)$/, ' $1');
+  const s = st.stats || {};
+  $('sServed').textContent = s.served ?? 0; $('sRemaining').textContent = s.remaining ?? 0; $('sPlanned').textContent = s.planned ?? 0;
+  $('sExtra').textContent = s.extra ?? 0; $('sExtraWrap').hidden = !s.extra;
+  $('startBox').innerHTML = st.can_start ? `<button class="tb" id="startBtn" style="background:var(--gold);color:#2b1d00;border-color:var(--gold);font-size:1.05rem;padding:10px 16px"><i class="fa fa-play"></i>Start ${esc(m.label)}</button>`
+    : (m && m.serving && !st.session_open ? '<span>Ask the meal server to start the meal.</span>' : '');
+  $('startBtn')?.addEventListener('click', start);
+}
+
+let camWasLive = null;
+async function poll() {
+  const r = await api(BASE + '/state');
+  if (!r.ok) { $('camPill').className = 'pill bad'; $('camPill').innerHTML = '<span class="dot"></span><span>offline</span>'; return; }
+  state = r;
+  header(r);
+  const people = r.people || [];
+  choose(people);
+  queue(people);
+  // the picture: reconnect the live view when the camera comes back
+  const live = r.camera && r.camera.state === 'live';
+  if (r.camera && live !== camWasLive && $('camImg')) $('camImg').src = r.camera.feed + '?t=' + Date.now();
+  camWasLive = live;
+}
+setInterval(poll, POLL_MS);
+poll();
+
+/* ── serving ── */
+async function serve(extra) {
+  if (!focus || busy) return;
+  busy = true;
+  const r = await api(BASE + '/serve', { method: 'POST', body: { profile_id: focus.person.id, extra, camera: focus.source === 'camera' } });
+  busy = false;
+  if (r.ok) {
+    beep(true); say(`✓ ${focus.person.name} — served`, 'ok');
+    r.person.served_mine = true;
+    focus.person = r.person; render();
+  } else {
+    beep(false); say(r.msg || 'Could not serve', 'bad', 3500);
+    if (r.person) { focus.person = r.person; render(); }
+  }
+  if (r.stats) { $('sServed').textContent = r.stats.served; $('sRemaining').textContent = r.stats.remaining; }
+}
+async function undo() {
+  if (!focus?.person.record_id || !confirm(`Undo the served mark for ${focus.person.name}?`)) return;
+  const r = await api(BASE + '/undo/' + focus.person.record_id, { method: 'POST' });
+  if (r.ok) { say('Undone', 'info'); focus.person.status = 'on'; delete focus.person.record_id; render(); poll(); }
+  else say(r.msg || 'Could not undo', 'bad');
+}
+async function start() {
+  const r = await api(BASE + '/start', { method: 'POST' });
+  say(r.msg || (r.ok ? 'Started' : 'Could not start'), r.ok ? 'ok' : 'bad');
+  poll();
+}
+document.addEventListener('keydown', e => {
+  if ($('kb').classList.contains('open')) return;
+  if (e.key === 'Enter' && focus && focus.person.status === 'on' && CAN_SERVE && state?.meal?.serving) { e.preventDefault(); serve(false); }
+  else if (e.key === 'Escape') next();
+  else if (/^[a-z0-9]$/i.test(e.key)) { openKb(); $('q').value = e.key.toUpperCase(); }
+});
+
+/* ── manual search with the on-screen keyboard ── */
+const ROWS = [['1','2','3','4','5','6','7','8','9','0','⌫'], ['Q','W','E','R','T','Y','U','I','O','P','-'], ['A','S','D','F','G','H','J','K','L','CLEAR'],
+              ['Z','X','C','V','B','N','M','SPACE']];
+$('keys').innerHTML = ROWS.map(r => `<div class="row" style="grid-template-columns:${r.map(k => k === 'SPACE' ? '3fr' : k === 'CLEAR' ? '2fr' : '1fr').join(' ')}">
+  ${r.map(k => `<button class="key ${k.length > 1 ? 'wide dark' : ''}" data-k="${k}">${k === '⌫' ? '<i class="fa fa-delete-left"></i>' : k === 'SPACE' ? 'space' : k === 'CLEAR' ? 'Clear' : k}</button>`).join('')}</div>`).join('')
+  + `<div class="row" style="grid-template-columns:1fr 1fr 1fr 4fr"><button class="key dark wide" data-k="${PREFIX}">${PREFIX}…</button>
+     <button class="key dark wide" data-k="${PREFIX}T">${PREFIX}T…</button><button class="key dark wide" data-k="close">Close</button>
+     <button class="key go" data-k="go"><i class="fa fa-magnifying-glass"></i> Search</button></div>`;
+function openKb() { $('kb').classList.add('open'); $('kb').setAttribute('aria-hidden', 'false'); setTimeout(() => $('q').focus({ preventScroll: true }), 50); }
+function closeKb() { $('kb').classList.remove('open'); $('kb').setAttribute('aria-hidden', 'true'); $('results').innerHTML = ''; $('q').blur(); }
+$('openKb').onclick = openKb;
+let deb;
+document.querySelectorAll('#kb [data-k]').forEach(b => b.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const k = b.dataset.k, q = $('q');
+  if (k === 'close') return closeKb();
+  if (k === 'go') return lookup(q.value);
+  if (k === '⌫') q.value = q.value.slice(0, -1);
+  else if (k === 'CLEAR') q.value = '';
+  else if (k === 'SPACE') q.value += ' ';
+  else if (k === PREFIX || k === PREFIX + 'T') q.value = k;
+  else q.value += k;
+  b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 120);
+  clearTimeout(deb); if (q.value.trim().length >= 3) deb = setTimeout(() => lookup(q.value), 450);
+}));
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); lookup($('q').value); }
+  else if (e.key === 'Escape') closeKb();
+});
+$('q').addEventListener('input', () => { clearTimeout(deb); if ($('q').value.trim().length >= 3) deb = setTimeout(() => lookup($('q').value), 450); });
+
+async function lookup(text) {
+  text = text.trim(); if (!text) return;
+  const r = await api(BASE + '/lookup?q=' + encodeURIComponent(text));
+  const box = $('results');
+  if (!r.ok || !r.results.length) { box.innerHTML = `<div class="empty-q">No one found for “${esc(text)}”.</div>`; beep(false); return; }
+  if (r.results.length === 1) { pick(r.results[0]); return; }
+  box.innerHTML = r.results.map((p, i) => `<button class="res" data-i="${i}"><img src="${p.photo}" alt=""><div style="min-width:0">
+    <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div>
+    <div style="font-size:.85rem;color:var(--ink-3)">${esc(p.meal_id)} · Room ${esc(p.room || '—')}</div></div>
+    <span class="tag ${p.status}">${p.status === 'suspended' ? 'OFF' : p.status.toUpperCase()}</span></button>`).join('');
+  box.querySelectorAll('.res').forEach(b => b.onclick = () => pick(r.results[+b.dataset.i]));
+}
+function pick(p) { closeKb(); $('q').value = ''; setFocus(p, 'manual'); }
+
+/* ── screen helpers ── */
+$('fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+$('soundBtn').onclick = () => { sound = !sound; $('soundBtn').innerHTML = `<i class="fa ${sound ? 'fa-volume-high' : 'fa-volume-xmark'}"></i>`; };
+</script>
+</body>
+</html>

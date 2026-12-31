@@ -1,0 +1,94 @@
+{% extends "auth/_auth.html" %}
+{% block title %}Create an account{% endblock %}
+{% block shell_class %}wide{% endblock %}
+{% block card %}
+      <h2>Create an account</h2>
+      <div class="sub">For residents the hall office has already added (seat allotted). Your details must match the hall's list.</div>
+      {% include "auth/_flashes.html" %}
+
+      <form method="POST" autocomplete="on" id="regForm" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+        <div class="auth-step"><span>1</span>Your hall record</div>
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <label class="form-label" for="hall">Hall</label>
+            <div class="auth-field"><i class="fa fa-building"></i>
+              <select name="hall" id="hall" class="form-select form-control" required>
+                <option value="">Choose your hall</option>
+                {% for hid, h in HALLS.items() %}<option value="{{ hid }}" {{ 'selected' if form.get('hall') == hid }}>{{ h.name }}</option>{% endfor %}
+              </select></div>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="sid">Student ID / Teacher ID</label>
+            <div class="auth-field"><i class="fa fa-id-card"></i>
+              <input name="student_id" id="sid" class="form-control mono" value="{{ form.get('student_id', '') }}" required maxlength="30"
+                     autocapitalize="none" placeholder="As on your ID card"></div>
+            <div class="auth-hint">This becomes your username.</div>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="room">Room no.</label>
+            <div class="auth-field"><i class="fa fa-door-closed"></i>
+              <input name="room_no" id="room" class="form-control" value="{{ form.get('room_no', '') }}" maxlength="20" placeholder="Allotted room, e.g. 207"></div>
+            <div class="auth-hint">As allotted by the hall office.</div>
+          </div>
+        </div>
+
+        <div class="auth-step mt-4"><span>2</span>Contact — for password reset codes</div>
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <label class="form-label" for="phone">Mobile number</label>
+            <div class="auth-field"><i class="fa fa-phone"></i>
+              <input name="phone" id="phone" class="form-control" value="{{ form.get('phone', '') }}" required inputmode="tel" maxlength="20"
+                     autocomplete="tel" placeholder="01XXXXXXXXX"></div>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="email">E-mail <span class="opt">recommended</span></label>
+            <div class="auth-field"><i class="fa fa-envelope"></i>
+              <input type="email" name="email" id="email" class="form-control" value="{{ form.get('email', '') }}" maxlength="120"
+                     autocomplete="email" placeholder="you@example.com"></div>
+          </div>
+        </div>
+
+        <div class="auth-step mt-4"><span>3</span>Choose a password</div>
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <label class="form-label" for="pw">Password</label>
+            <div class="auth-field"><i class="fa fa-lock"></i>
+              <input type="password" name="password" id="pw" class="form-control" required minlength="6" maxlength="128"
+                     autocomplete="new-password" placeholder="At least 6 characters">
+              <button type="button" class="eye" data-eye="pw" aria-label="Show password"><i class="fa fa-eye"></i></button></div>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="pw2">Confirm password</label>
+            <div class="auth-field"><i class="fa fa-lock"></i>
+              <input type="password" name="confirm_password" id="pw2" class="form-control" required minlength="6" maxlength="128"
+                     autocomplete="new-password" placeholder="Type it again">
+              <button type="button" class="eye" data-eye="pw2" aria-label="Show password"><i class="fa fa-eye"></i></button></div>
+            <div class="auth-hint text-danger d-none" id="pwMismatch">The two passwords do not match.</div>
+          </div>
+        </div>
+
+        <div class="auth-note mt-4"><i class="fa fa-circle-info"></i>
+          <div>Not on the list yet? The hall office adds residents when they allot a seat — contact them first. Face photos for the gate and
+            dining counters are taken at the hall office.</div></div>
+
+        <button class="btn btn-signin w-100 mt-3"><i class="fa fa-user-check me-2"></i>Register</button>
+      </form>
+      <div class="auth-back">Already registered? <a class="auth-link" href="{{ url_for('auth.login') }}">Sign in</a></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById('regForm');
+  const pw = document.getElementById('pw'), pw2 = document.getElementById('pw2'), warn = document.getElementById('pwMismatch');
+  function checkPw() { warn.classList.toggle('d-none', !pw2.value || pw.value === pw2.value); }
+  pw.addEventListener('input', checkPw); pw2.addEventListener('input', checkPw);
+  form.addEventListener('submit', function (e) {
+    if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); return; }
+    if (pw.value !== pw2.value) { e.preventDefault(); warn.classList.remove('d-none'); pw2.focus(); }
+  });
+})();
+</script>
+{% endblock %}

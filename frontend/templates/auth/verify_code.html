@@ -1,0 +1,40 @@
+{% extends "auth/_auth.html" %}
+{% block title %}Enter your code{% endblock %}
+{% block card %}
+      <h2>Enter the code</h2>
+      <div class="sub">We sent a 6-digit code to <b>{{ dest }}</b>. It is valid for 10 minutes.</div>
+      {% include "auth/_flashes.html" %}
+      <form method="POST" action="{{ url_for('auth.forgot_verify') }}" autocomplete="off" id="vForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="token" value="{{ token }}">
+        <input type="hidden" name="dest" value="{{ dest }}">
+        <input type="hidden" name="username" value="{{ username }}">
+        <label class="form-label" for="code">6-digit code</label>
+        <div class="auth-field mb-3"><i class="fa fa-key"></i>
+          <input type="text" name="code" id="code" class="form-control otp-input" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"
+                 autocomplete="one-time-code" placeholder="••••••" autofocus></div>
+        <label class="form-label" for="pw">New password</label>
+        <div class="auth-field mb-3"><i class="fa fa-lock"></i>
+          <input type="password" name="password" id="pw" class="form-control" required minlength="6" maxlength="128"
+                 autocomplete="new-password" placeholder="At least 6 characters">
+          <button type="button" class="eye" data-eye="pw" aria-label="Show password"><i class="fa fa-eye"></i></button></div>
+        <label class="form-label" for="pw2">Confirm new password</label>
+        <div class="auth-field mb-1"><i class="fa fa-lock"></i>
+          <input type="password" name="confirm_password" id="pw2" class="form-control" required minlength="6" maxlength="128"
+                 autocomplete="new-password" placeholder="Type it again">
+          <button type="button" class="eye" data-eye="pw2" aria-label="Show password"><i class="fa fa-eye"></i></button></div>
+        <div class="auth-hint text-danger d-none" id="pwMismatch">The two passwords do not match.</div>
+        <button class="btn btn-signin w-100 mt-3"><i class="fa fa-check me-2"></i>Reset password</button>
+      </form>
+      <div class="auth-back">Didn't get it? <a class="auth-link" href="{{ url_for('auth.forgot') }}?u={{ username|urlencode }}">Send a new code</a></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const f = document.getElementById('vForm'), pw = document.getElementById('pw'), pw2 = document.getElementById('pw2'), warn = document.getElementById('pwMismatch');
+  function check() { warn.classList.toggle('d-none', !pw2.value || pw.value === pw2.value); }
+  pw.addEventListener('input', check); pw2.addEventListener('input', check);
+  f.addEventListener('submit', function (e) { if (pw.value !== pw2.value) { e.preventDefault(); warn.classList.remove('d-none'); pw2.focus(); } });
+})();
+</script>
+{% endblock %}

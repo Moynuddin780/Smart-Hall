@@ -1,0 +1,18 @@
+{% extends "auth/_auth.html" %}
+{% block title %}{{ 'Registered' if kind == 'register' else 'Password changed' }}{% endblock %}
+{% block card %}
+      <div class="auth-done"><i class="fa fa-check"></i></div>
+      {% if kind == 'register' %}
+      <h2 class="text-center">You are registered</h2>
+      <div class="sub text-center">Your account is ready.</div>
+      <ol class="auth-steps">
+        <li>Sign in with <b class="mono">{{ login_id }}</b> and the password you chose.</li>
+        <li>Plan your meals and see your hall notices from the resident portal.</li>
+        <li>If your face photos are not taken yet, visit the hall office once.</li>
+      </ol>
+      {% else %}
+      <h2 class="text-center">Password changed</h2>
+      <div class="sub text-center">Sign in with <b class="mono">{{ login_id }}</b> and your new password. You were signed out on every other device.</div>
+      {% endif %}
+      <a class="btn btn-signin w-100 mt-2" href="{{ url_for('auth.login') }}"><i class="fa fa-right-to-bracket me-2"></i>Sign in</a>
+{% endblock %}
